@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -19,8 +20,10 @@
 		forms,
 	}: { todo: Todo | null; todos: Todo[]; controls: Snippet; forms: Snippet } = $props();
 
-	let selectedId = $state<number | null>(null);
 	let hoveredId = $state<number | null>(null);
+	afterNavigate(() => {
+		hoveredId = null;
+	});
 	let unranked = $derived(
 		todos.filter((task) => !task.completed && !task.ranked).toSorted((a, b) => a.id - b.id),
 	);
@@ -45,7 +48,6 @@
 				Number(a.completed) - Number(b.completed) ||
 				Number(a.recurring && a.occurrenceDone) - Number(b.recurring && b.occurrenceDone) ||
 				Number(a.ranked) - Number(b.ranked) ||
-				Number(b.id === selectedId) - Number(a.id === selectedId) ||
 				rankScore(a) - rankScore(b) ||
 				0,
 		),
@@ -71,7 +73,7 @@
 
 {@render forms()}
 
-<RankingGraph {todos} {hoveredId} onselect={(id) => (selectedId = id)} />
+<RankingGraph {todos} {hoveredId} />
 
 <div class="mt-6 mb-4 flex flex-wrap items-center justify-between gap-3">
 	<h2 class="text-xl font-semibold text-primary">{todo ? 'Subtasks:' : 'Tasks:'}</h2>
@@ -99,7 +101,6 @@
 					aria-pressed={sortBy === option.value}
 					onclick={() => {
 						sortBy = option.value;
-						selectedId = null;
 					}}>{option.label}</Button
 				>
 			{/each}
@@ -118,8 +119,6 @@
 					class={[
 						'gap-3 rounded-lg py-0 transition-[opacity,background-color] duration-500 motion-reduce:transition-none',
 						(child.completed || (child.recurring && child.occurrenceDone)) && 'bg-muted opacity-60',
-						child.id === selectedId &&
-							'border-purple-500 ring-1 ring-purple-500 dark:border-purple-400 dark:ring-purple-400',
 					]}
 				>
 					<Card.Content class="flex items-stretch px-0">

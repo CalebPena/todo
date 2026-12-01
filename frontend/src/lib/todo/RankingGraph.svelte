@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import type { Todo } from './todo';
 	import TodoDescription from './TodoDescription.svelte';
 
-	let {
-		todos,
-		onselect,
-		hoveredId = null,
-	}: { todos: Todo[]; onselect: (id: number) => void; hoveredId?: number | null } = $props();
+	let { todos, hoveredId = null }: { todos: Todo[]; hoveredId?: number | null } = $props();
 	const id = $props.id();
 	let hovered = $state<Todo | null>(null);
 	let focused = $state<Todo | null>(null);
+	afterNavigate(() => {
+		hovered = null;
+		focused = null;
+	});
 	let ranked = $derived(
 		todos.filter(
 			(todo) => !todo.completed && todo.ranked && todo.valueRank !== null && todo.timeRank !== null,
@@ -42,8 +43,7 @@
 		>
 			<desc id={`${id}-description`}
 				>Less time on the left, more time on the right. More valuable tasks are higher. Rose
-				represents value and blue represents time. Select a dot to highlight its task at the top of
-				the list.</desc
+				represents value and blue represents time. Select a dot to open its task.</desc
 			>
 			<rect x="28" y="16" width="290" height="139" fill="#a855f7" fill-opacity="0.07" />
 			<path d="M28 155H608 M318 16V290" class="grid-line" />
@@ -57,11 +57,6 @@
 				<a
 					class:highlighted={todo.id === hoveredId}
 					href={`/${todo.id}`}
-					onclick={(event) => {
-						if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-						event.preventDefault();
-						onselect(todo.id);
-					}}
 					aria-label={`${todo.name}: value rank ${todo.valueRank}, time rank ${todo.timeRank}`}
 					aria-describedby={preview?.id === todo.id ? `${id}-preview` : undefined}
 					onpointerenter={() => (hovered = todo)}
