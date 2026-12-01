@@ -9,6 +9,7 @@ const immutableAssets = new Set(build.filter((path) => path.includes('/_app/immu
 
 type ReminderNotification = {
 	title: string;
+	body?: string;
 	taskId: number;
 	eventId: string;
 	token: string;
@@ -33,7 +34,8 @@ worker.addEventListener('push', (event) => {
 			)
 				return;
 			const options = {
-				icon: '/icons/icon-192.png',
+				body: payload.body,
+				badge: '/icons/task-badge.png',
 				tag: `todo-reminder-${payload.eventId}`,
 				data: payload,
 				actions: [

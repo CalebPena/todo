@@ -131,7 +131,10 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := s.db.QueryRowContext(ctx, "SELECT name FROM todos WHERE id=$1 AND NOT completed", taskID).Scan(&name); err != nil {
+	var parentName sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT t.name,p.name FROM todos t
+		LEFT JOIN todos p ON p.id=t.parent_id AND p.user_id=t.user_id
+		WHERE t.id=$1 AND t.user_id=$2 AND NOT t.completed`, taskID, userID).Scan(&name, &parentName); err != nil {
 		return true, err
 	}
 	minutes, err := s.snoozeMinutes(ctx, userID)
@@ -162,7 +165,11 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	}
 	// Keep the encrypted payload below Web Push's record-size limit, even for multibyte titles.
 	name = string([]rune(name)[:min(len([]rune(name)), 255)])
-	message, err := json.Marshal(map[string]any{"title": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes})
+	payload := map[string]any{"title": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes}
+	if parentName.Valid {
+		payload["body"] = parentName.String
+	}
+	message, err := json.Marshal(payload)
 	if err != nil {
 		return true, err
 	}
