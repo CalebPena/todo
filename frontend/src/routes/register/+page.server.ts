@@ -25,6 +25,7 @@ export const actions: Actions = {
 			secure: !dev,
 			sameSite: 'strict',
 			path: '/',
+			maxAge: 60 * 60 * 24 * 30,
 		});
 
 		throw redirect(303, HOME_PAGE_PATH);

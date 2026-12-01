@@ -30,6 +30,7 @@ export const actions: Actions = {
 			secure: !dev,
 			sameSite: 'strict',
 			path: '/',
+			maxAge: 60 * 60 * 24 * 30,
 		});
 
 		const redirectUrl = url.searchParams.get(REDIRECT_PARAM_NAME);
