@@ -44,7 +44,11 @@ func Open(ctx context.Context, db *sql.DB, user auth.User, taskID *int) (*Store,
 }
 
 func (s *Store) List(ctx context.Context) ([]json.RawMessage, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT settings FROM "+s.table+" WHERE "+s.column+"=$1 ORDER BY created_at, id", s.owner)
+	order := "created_at,id"
+	if !s.task {
+		order = "CASE WHEN id=(SELECT default_quickset_id FROM users WHERE id=$1) THEN 0 ELSE 1 END,created_at,id"
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT settings FROM "+s.table+" WHERE "+s.column+"=$1 ORDER BY "+order, s.owner)
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +84,21 @@ func (s *Store) Save(ctx context.Context, raw json.RawMessage, id string, create
 	}
 	if !create && id != bodyID {
 		return ValidationError("ID does not match")
+	}
+	if !s.task {
+		defaultID, err := DefaultQuicksetID(ctx, s.db, auth.User{Id: s.userID})
+		if err != nil {
+			return err
+		}
+		if defaultID != nil && bodyID == *defaultID {
+			var q Quickset
+			if err := json.Unmarshal(raw, &q); err != nil {
+				return err
+			}
+			if q.Name != "Default" {
+				return ValidationError("The Default quickset cannot be renamed")
+			}
+		}
 	}
 	var result sql.Result
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -142,6 +161,15 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if !uuid.MatchString(id) {
 		return ValidationError("Invalid ID")
 	}
+	if !s.task {
+		defaultID, err := DefaultQuicksetID(ctx, s.db, auth.User{Id: s.userID})
+		if err != nil {
+			return err
+		}
+		if defaultID != nil && id == *defaultID {
+			return ValidationError("The Default quickset cannot be deleted")
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -165,4 +193,11 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return sql.ErrNoRows
 	}
 	return tx.Commit()
+}
+
+func DefaultQuicksetID(ctx context.Context, db *sql.DB, user auth.User) (*string, error) {
+	// Use the canonical UUID representation shared by quickset payloads.
+	var id *string
+	err := db.QueryRowContext(ctx, "SELECT default_quickset_id::text FROM users WHERE id=$1", user.Id).Scan(&id)
+	return id, err
 }

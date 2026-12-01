@@ -141,7 +141,6 @@ func (r Reminder) Insert(tx *sql.Tx, todoID int) error {
 }
 
 func QuicksetRoutes(group *gin.RouterGroup) {
-	group.PUT("/default", defaultHandler)
 	routes(group, false)
 }
 func TaskRoutes(group *gin.RouterGroup) { routes(group.Group("/:id/reminders"), true) }

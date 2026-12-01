@@ -18,7 +18,7 @@ const handle: RequestHandler = async ({ cookies, params, request, url }) => {
 	const token = cookies.get(TOKEN_COOKIE_NAME);
 	if (!token) return json({ message: 'Sign in to manage reminders' }, { status: 401, headers });
 	const path = params.path ?? '';
-	if (path !== 'quicksets/default' && !/^(quicksets|tasks\/[1-9]\d*)(\/[0-9a-f-]{36})?$/.test(path))
+	if (!/^(quicksets|tasks\/[1-9]\d*)(\/[0-9a-f-]{36})?$/.test(path))
 		return json({ message: 'Not found' }, { status: 404, headers });
 	const backendPath = path.startsWith('quicksets')
 		? path.replace('quicksets', 'reminder-quicksets')

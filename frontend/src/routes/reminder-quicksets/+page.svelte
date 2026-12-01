@@ -18,12 +18,7 @@
 	import PushSettings from '$lib/pwa/PushSettings.svelte';
 
 	let quicksets = $state<Quickset[]>([]);
-	let defaultQuicksetId = $state('standard');
-	let savedDefaultId = $state<string | null>(null);
-	const defaultOptions = $derived([
-		{ value: 'standard', label: 'Standard timing (today, one hour ahead)' },
-		...quicksets.map((item) => ({ value: item.id, label: item.name })),
-	]);
+	let defaultQuicksetId = $state<string | null>(null);
 	let draft = $state<Quickset | null>(null);
 	let editing = $state(false);
 	let loading = $state(true);
@@ -53,7 +48,7 @@
 				defaultQuicksetId: string | null;
 			}>('quicksets');
 			quicksets = configuration.items;
-			defaultQuicksetId = configuration.defaultQuicksetId ?? 'standard';
+			defaultQuicksetId = configuration.defaultQuicksetId;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not load quicksets.';
 		} finally {
@@ -104,29 +99,8 @@
 		try {
 			await reminderRequest(`quicksets/${quickset.id}`, 'DELETE');
 			quicksets = quicksets.filter((item) => item.id !== quickset.id);
-			if (defaultQuicksetId === quickset.id) {
-				defaultQuicksetId = 'standard';
-				savedDefaultId = null;
-			}
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not remove quickset.';
-		} finally {
-			saving = false;
-		}
-	}
-	async function saveDefault(event: SubmitEvent) {
-		event.preventDefault();
-		saving = true;
-		error = '';
-		savedDefaultId = null;
-		const selected = defaultQuicksetId;
-		try {
-			await reminderRequest('quicksets/default', 'PUT', {
-				quicksetId: selected === 'standard' ? null : selected,
-			});
-			savedDefaultId = selected;
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Could not save default reminder.';
 		} finally {
 			saving = false;
 		}
@@ -152,6 +126,7 @@
 					<Label for="quickset-name">Name</Label><Input
 						id="quickset-name"
 						bind:value={draft.name}
+						disabled={draft.id === defaultQuicksetId}
 						maxlength={100}
 						required
 						placeholder="Tomorrow morning"
@@ -211,6 +186,9 @@
 					<div class="flex items-center gap-2 py-3">
 						<div class="min-w-0 flex-1">
 							<p class="break-words text-sm font-medium">{quickset.name}</p>
+							{#if quickset.id === defaultQuicksetId}<p class="text-xs text-muted-foreground">
+									Used automatically for new reminders.
+								</p>{/if}
 							<p class="text-xs text-muted-foreground">
 								{timeUnits
 									.filter((unit) => quickset[unit.key].mode !== 'keep')
@@ -235,13 +213,13 @@
 							aria-label={`Edit ${quickset.name}`}
 							onclick={() => start(quickset)}><Pencil class="size-4" /></Button
 						>
-						<Button
-							variant="ghost"
-							size="icon"
-							disabled={saving}
-							aria-label={`Remove ${quickset.name}`}
-							onclick={() => remove(quickset)}><Trash2 class="size-4" /></Button
-						>
+						{#if quickset.id !== defaultQuicksetId}<Button
+								variant="ghost"
+								size="icon"
+								disabled={saving}
+								aria-label={`Remove ${quickset.name}`}
+								onclick={() => remove(quickset)}><Trash2 class="size-4" /></Button
+							>{/if}
 					</div>
 				{/each}
 			</div>
@@ -249,27 +227,5 @@
 				No quicksets configured.
 			</p>{/if}
 		<Button disabled={saving} onclick={() => start()}><Plus class="size-4" />Add quickset</Button>
-	{/if}
-	{#if !loading}
-		<form onsubmit={saveDefault} class="space-y-3 border-t pt-6">
-			<div class="space-y-2">
-				<Label for="default-reminder">Default reminder preset</Label><ReminderSelect
-					id="default-reminder"
-					bind:value={defaultQuicksetId}
-					options={defaultOptions}
-				/>
-			</div>
-			<p class="text-xs text-muted-foreground">
-				Applied automatically when you add a reminder, including during task creation. Editing
-				existing reminders does not change them.
-			</p>
-			<Button type="submit" disabled={saving}>Save default</Button>
-			{#if savedDefaultId === defaultQuicksetId}<p
-					role="status"
-					class="text-sm text-muted-foreground"
-				>
-					Default reminder saved.
-				</p>{/if}
-		</form>
 	{/if}
 </div>
