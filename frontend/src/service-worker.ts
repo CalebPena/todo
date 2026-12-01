@@ -7,6 +7,96 @@ const cacheName = `todo-static-${version}`;
 const offlinePage = '/offline.html';
 const immutableAssets = new Set(build.filter((path) => path.includes('/_app/immutable/')));
 
+type ReminderNotification = {
+	title: string;
+	taskId: number;
+	eventId: string;
+	token: string;
+	snoozeMinutes: number;
+};
+
+worker.addEventListener('push', (event) => {
+	event.waitUntil(
+		(async () => {
+			let payload: ReminderNotification;
+			try {
+				payload = event.data?.json();
+			} catch {
+				return;
+			}
+			if (
+				!payload ||
+				!Number.isInteger(payload.taskId) ||
+				payload.taskId < 1 ||
+				typeof payload.token !== 'string' ||
+				payload.token.length !== 43
+			)
+				return;
+			const options = {
+				icon: '/icons/icon-192.png',
+				tag: `todo-reminder-${payload.eventId}`,
+				data: payload,
+				actions: [
+					{ action: 'snooze', title: `Snooze ${payload.snoozeMinutes} min` },
+					{ action: 'complete', title: 'Complete' },
+				],
+			};
+			await worker.registration.showNotification(payload.title, options);
+		})(),
+	);
+});
+
+async function openTask(payload: ReminderNotification, withActions: boolean) {
+	const url = new URL(`/${payload.taskId}`, worker.location.origin);
+	if (withActions) url.hash = `notification=${encodeURIComponent(payload.token)}`;
+	const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+	const existing = clients.find((client) => new URL(client.url).origin === url.origin) as
+		| WindowClient
+		| undefined;
+	if (existing) {
+		try {
+			const navigated = await existing.navigate(url.href);
+			await (navigated ?? existing).focus();
+			return;
+		} catch {
+			/* Open a new window if the existing one cannot navigate. */
+		}
+	}
+	await worker.clients.openWindow(url.href);
+}
+
+worker.addEventListener('notificationclick', (event) => {
+	const payload = event.notification.data as ReminderNotification;
+	if (!payload || !Number.isInteger(payload.taskId) || payload.taskId < 1) return;
+	event.notification.close();
+	event.waitUntil(
+		(async () => {
+			if (event.action === 'snooze' || event.action === 'complete') {
+				try {
+					const response = await fetch('/api/push/actions', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ token: payload.token, action: event.action }),
+					});
+					if (!response.ok) throw new Error('Could not apply notification action');
+					const clients = await worker.clients.matchAll({
+						type: 'window',
+						includeUncontrolled: true,
+					});
+					clients.forEach((client) =>
+						client.postMessage({ type: 'reminder-action', taskId: payload.taskId }),
+					);
+					return;
+				} catch {
+					await openTask(payload, true);
+					return;
+				}
+			}
+			await openTask(payload, true);
+		})(),
+	);
+});
+
 worker.addEventListener('install', (event) => {
 	event.waitUntil(
 		(async () => {

@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"log"
 	"os"
 	"todo/auth"
 	"todo/database"
+	"todo/push"
+	"todo/reminder"
 	"todo/todo"
 	"todo/util"
 )
@@ -38,6 +41,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	notifications, err := push.New(db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go notifications.Run(ctx)
 
 	r := gin.Default()
 
@@ -51,6 +61,7 @@ func main() {
 	})
 
 	auth.Router(r.Group("/auth"))
+	r.POST("/push/actions", notifications.Action)
 	r.Any("/mcp", auth.MCPAuthMiddleware, todo.MCPHandler)
 
 	p := r.Group("/")
@@ -59,6 +70,9 @@ func main() {
 	p.GET("/ping", Hello)
 	auth.MCPTokenRoutes(p.Group("/mcp-tokens"))
 	todo.Router(p.Group("/todos"))
+	reminder.TaskRoutes(p.Group("/todos"))
+	reminder.QuicksetRoutes(p.Group("/reminder-quicksets"))
+	notifications.Routes(p.Group("/push"))
 
 	port := os.Getenv("PORT")
 	if port == "" {

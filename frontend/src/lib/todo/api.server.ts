@@ -74,7 +74,7 @@ export async function getTodo(id: number, token: string) {
 
 export async function saveTodo(
 	id: number | null,
-	input: { name: string; description: string; parentId?: number | null },
+	input: { name: string; description: string; parentId?: number | null; reminder?: unknown },
 	token: string,
 ) {
 	const { data } = await requestApi(

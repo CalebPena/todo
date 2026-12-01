@@ -78,7 +78,21 @@ export const actions: Actions = {
 			name: form.get('name'),
 			description: form.get('description'),
 		});
-		const todo = await saveTodo(null, { ...input, parentId: routeId(params.todoId) }, token);
+		const rawReminder = form.get('reminder');
+		let reminder: unknown;
+		if (rawReminder !== null) {
+			if (typeof rawReminder !== 'string') error(400, 'Invalid reminder');
+			try {
+				reminder = JSON.parse(rawReminder);
+			} catch {
+				error(400, 'Invalid reminder');
+			}
+		}
+		const todo = await saveTodo(
+			null,
+			{ ...input, parentId: routeId(params.todoId), reminder },
+			token,
+		);
 		if (form.get('intent') === 'rank') redirect(303, `/${todo.id}/rank`);
 		return { success: true, action: 'create' };
 	}),

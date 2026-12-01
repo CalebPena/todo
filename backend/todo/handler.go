@@ -9,15 +9,17 @@ import (
 	"strings"
 	"todo/auth"
 	"todo/database"
+	"todo/reminder"
 	"todo/requests"
 
 	"github.com/gin-gonic/gin"
 )
 
 type editRequest struct {
-	Name        *string         `json:"name"`
-	Description *string         `json:"description"`
-	ParentId    json.RawMessage `json:"parentId"`
+	Name        *string            `json:"name"`
+	Description *string            `json:"description"`
+	ParentId    json.RawMessage    `json:"parentId"`
+	Reminder    *reminder.Reminder `json:"reminder"`
 	parent      *int
 }
 
@@ -31,6 +33,12 @@ func bindEdit(c *gin.Context, create bool) (editRequest, bool) {
 	if create && data.Name == nil {
 		c.JSON(http.StatusBadRequest, requests.ErrorResponseWrapper("Name is required"))
 		return data, false
+	}
+	if create && data.Reminder != nil {
+		if err := data.Reminder.Validate(); err != nil {
+			c.JSON(http.StatusBadRequest, requests.ErrorResponseWrapper(err.Error()))
+			return data, false
+		}
 	}
 	if data.Name != nil {
 		*data.Name = strings.TrimSpace(*data.Name)
@@ -146,7 +154,7 @@ func createHandler(c *gin.Context) {
 	if data.Description != nil {
 		todo.Description = *data.Description
 	}
-	created, err := addTodo(database.GetDb(c), auth.GetUser(c), todo)
+	created, err := addTodoWithReminder(database.GetDb(c), auth.GetUser(c), todo, data.Reminder)
 	if err != nil {
 		todoError(c, err)
 		return

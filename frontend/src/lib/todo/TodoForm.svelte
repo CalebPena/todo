@@ -4,6 +4,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Textarea } from '$lib/components/ui/textarea';
+	import CreateReminder from '$lib/reminders/CreateReminder.svelte';
 	import type { Todo } from './todo';
 
 	let {
@@ -44,6 +45,7 @@
 			rows={3}
 			value={todo?.description ?? ''}
 		/>
+		{#if action === 'create'}<CreateReminder />{/if}
 		<div class="mt-2 flex flex-wrap items-center gap-2">
 			<Button type="submit" disabled={pending}
 				>{pending ? 'Saving…' : action === 'create' ? 'Create todo' : 'Save changes'}</Button

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"todo/auth"
+	"todo/reminder"
 
 	"github.com/lib/pq"
 )
@@ -146,6 +147,10 @@ func validateParent(tx *sql.Tx, user auth.User, id int, parentId *int) error {
 }
 
 func addTodo(db *sql.DB, user auth.User, todo Todo) (Todo, error) {
+	return addTodoWithReminder(db, user, todo, nil)
+}
+
+func addTodoWithReminder(db *sql.DB, user auth.User, todo Todo, initial *reminder.Reminder) (Todo, error) {
 	tx, err := beginEdit(db, user)
 	if err != nil {
 		return Todo{}, err
@@ -167,6 +172,11 @@ func addTodo(db *sql.DB, user auth.User, todo Todo) (Todo, error) {
 	created, err = scanTodo(tx.QueryRow("SELECT "+todoColumns+" FROM todos WHERE id = $1 AND user_id = $2", created.Id, user.Id))
 	if err != nil {
 		return Todo{}, err
+	}
+	if initial != nil {
+		if err := initial.Insert(tx, created.Id); err != nil {
+			return Todo{}, err
+		}
 	}
 	return created, tx.Commit()
 }
@@ -372,6 +382,19 @@ func completeTodo(db *sql.DB, user auth.User, id int, completed bool) (Todo, err
 		return Todo{}, err
 	}
 	defer tx.Rollback()
+	todo, err := completeInTransaction(tx, user, id, completed)
+	if err != nil {
+		return Todo{}, err
+	}
+	return todo, tx.Commit()
+}
+
+func CompleteFromNotification(tx *sql.Tx, user auth.User, id int) error {
+	_, err := completeInTransaction(tx, user, id, true)
+	return err
+}
+
+func completeInTransaction(tx *sql.Tx, user auth.User, id int, completed bool) (Todo, error) {
 	todo, err := scanTodo(tx.QueryRow(`UPDATE todos SET completed = $1,
 		value_rank = CASE WHEN $1 THEN NULL ELSE value_rank END,
 		time_rank = CASE WHEN $1 THEN NULL ELSE time_rank END
@@ -387,5 +410,5 @@ func completeTodo(db *sql.DB, user auth.User, id int, completed bool) (Todo, err
 	if err != nil {
 		return Todo{}, err
 	}
-	return todo, tx.Commit()
+	return todo, nil
 }

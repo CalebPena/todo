@@ -9,6 +9,8 @@
 	import Todo from '$lib/todo/Todo.svelte';
 	import TodoForm from '$lib/todo/TodoForm.svelte';
 	import FavoriteButton from '$lib/todo/FavoriteButton.svelte';
+	import TaskReminders from '$lib/reminders/TaskReminders.svelte';
+	import NotificationActions from '$lib/pwa/NotificationActions.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -30,6 +32,7 @@
 </script>
 
 <svelte:head><title>{data.todo?.name ?? 'Todos'}</title></svelte:head>
+{#if data.todo}{#key data.todo.id}<NotificationActions taskId={data.todo.id} />{/key}{/if}
 
 <Dialog.Root
 	bind:open={creating}
@@ -60,6 +63,7 @@
 				</Dialog.Trigger>
 				{#if data.todo}
 					<FavoriteButton todo={data.todo} />
+					{#key data.todo.id}<TaskReminders todo={data.todo} />{/key}
 					<Dialog.Root
 						bind:open={editing}
 						onOpenChange={(open) => {

@@ -4,6 +4,9 @@
 	import { DropdownMenu } from 'bits-ui';
 	import TaskSearch from '$lib/todo/TaskSearch.svelte';
 	import AppUpdates from '$lib/pwa/AppUpdates.svelte';
+	import PushSync from '$lib/pwa/PushSync.svelte';
+	import { disablePush } from '$lib/pwa/push';
+	import { enhance } from '$app/forms';
 	import { HOME_PAGE_PATH } from '$lib/constants';
 	import type { LayoutProps } from './$types';
 	import './global.css';
@@ -13,6 +16,7 @@
 
 <Alerts />
 <AppUpdates />
+{#if data.loggedIn}<PushSync />{/if}
 <header class="border-b bg-muted/40">
 	<nav
 		aria-label="Main navigation"
@@ -54,13 +58,34 @@
 						<DropdownMenu.Item>
 							{#snippet child({ props })}<a
 									{...props}
+									href="/reminder-quicksets"
+									class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+									>Reminder settings</a
+								>{/snippet}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item>
+							{#snippet child({ props })}<a
+									{...props}
 									href="/connect-mcp"
 									class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
 									>Connect MCP</a
 								>{/snippet}
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator class="my-1 h-px bg-border" />
-						<form method="POST" action="/login?/logout">
+						<form
+							method="POST"
+							action="/login?/logout"
+							use:enhance={async () => {
+								try {
+									await disablePush();
+								} catch {
+									/* Do not block logout when offline. */
+								}
+								return async ({ update }) => {
+									await update();
+								};
+							}}
+						>
 							<DropdownMenu.Item>
 								{#snippet child({ props })}<button
 										{...props}

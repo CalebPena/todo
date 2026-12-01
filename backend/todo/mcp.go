@@ -12,6 +12,7 @@ import (
 	"strings"
 	"todo/auth"
 	"todo/database"
+	"todo/reminder"
 
 	"github.com/gin-gonic/gin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -68,9 +69,10 @@ type mcpSearchTask struct {
 	ParentName *string `json:"parentName"`
 }
 type createTaskInput struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	ParentID    *int   `json:"parent_id,omitempty"`
+	Name        string             `json:"name"`
+	Description string             `json:"description,omitempty"`
+	ParentID    *int               `json:"parent_id,omitempty"`
+	Reminder    *reminder.Reminder `json:"reminder,omitempty" jsonschema:"Optional initial reminder. Supply explicit date, time, timezone, and repeat settings; omit its id to generate one. Saved atomically with the task. Push delivery requires notifications enabled on a device."`
 }
 type updateTaskInput struct {
 	ID          int     `json:"task_id"`
@@ -128,8 +130,9 @@ func MCPHandler(c *gin.Context) {
 
 func taskMCPServer(db *sql.DB, user auth.User) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "Todo", Version: "1.0.0"}, &mcp.ServerOptions{
-		Instructions: "Manage only the authenticated user's tasks. Ranks are relative to active ranked siblings: value 1 is most valuable; time 1 is quickest. Mix sorts by the sum of both ranks. Completing clears ranks. Use get_task/list_tasks to inspect siblings before rank_task. Ask before deleting tasks.",
+		Instructions: "Manage only the authenticated user's tasks, reminders, and quicksets. Ranks are relative to active ranked siblings: value 1 is most valuable; time 1 is quickest. Mix sorts by the sum of both ranks. Completing clears ranks. Use get_task/list_tasks to inspect siblings before rank_task. Ask before deleting tasks, reminders, or quicksets. Reminders schedule push delivery to devices where the user enabled notifications. Use the user's timezone; ask if unknown. Quicksets are reusable settings, not reminders. Use list_reminders to inspect a task's schedules.",
 	})
+	reminder.RegisterMCP(server, db, user)
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(server, &mcp.Tool{Name: "search_tasks", Description: "Search your account's task names and descriptions, case-insensitively. Returns up to 20 matches with parent names. Active tasks come first; within each group, exact and prefix name matches precede other name matches, then description matches.", Annotations: readOnly}, func(_ context.Context, _ *mcp.CallToolRequest, input searchTasksInput) (*mcp.CallToolResult, searchTasksOutput, error) {
 		query := strings.TrimSpace(input.Query)
@@ -197,12 +200,24 @@ func taskMCPServer(db *sql.DB, user auth.User) *mcp.Server {
 		}
 		return mcpTaskResult(getTodo(db, user, input.ID))
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "create_task", Description: "Create a task or subtask. A lone active sibling is automatically ranked first."}, func(_ context.Context, _ *mcp.CallToolRequest, input createTaskInput) (*mcp.CallToolResult, taskOutput, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "create_task", Description: "Create a task or subtask, optionally with a reminder saved in the same transaction. A lone active sibling is automatically ranked first."}, func(_ context.Context, _ *mcp.CallToolRequest, input createTaskInput) (*mcp.CallToolResult, taskOutput, error) {
 		input.Name = strings.TrimSpace(input.Name)
 		if input.Name == "" || len(input.Name) > 255 || !validMCPParent(input.ParentID) {
 			return nil, taskOutput{}, errors.New("Provide a name of 1–255 bytes and a valid parent_id")
 		}
-		return mcpTaskResult(addTodo(db, user, Todo{Name: input.Name, Description: input.Description, ParentId: input.ParentID}))
+		if input.Reminder != nil {
+			if input.Reminder.ID == "" {
+				id, err := reminder.NewID()
+				if err != nil {
+					return nil, taskOutput{}, errors.New("Unable to generate reminder ID")
+				}
+				input.Reminder.ID = id
+			}
+			if err := input.Reminder.Validate(); err != nil {
+				return nil, taskOutput{}, err
+			}
+		}
+		return mcpTaskResult(addTodoWithReminder(db, user, Todo{Name: input.Name, Description: input.Description, ParentId: input.ParentID}, input.Reminder))
 	})
 	mcp.AddTool(server, &mcp.Tool{Name: "update_task", Description: "Edit a task's name, description, or parent. Moving parents clears its ranks. Omitted fields stay unchanged."}, func(_ context.Context, _ *mcp.CallToolRequest, input updateTaskInput) (*mcp.CallToolResult, taskOutput, error) {
 		if !validMCPID(input.ID) || !validMCPParent(input.ParentID) || input.MoveToRoot && input.ParentID != nil {
