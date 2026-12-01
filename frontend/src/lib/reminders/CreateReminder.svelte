@@ -12,6 +12,9 @@
 	const id = $props.id();
 	let reminder = $state<ReminderDraft | null>(null);
 	const quicksets = $derived<Quickset[]>(page.data.quicksets);
+	const buttonQuicksets = $derived(
+		quicksets.filter((item) => item.id !== page.data.defaultQuicksetId),
+	);
 	let error = $state('');
 	let today = $state('');
 	function add() {
@@ -57,9 +60,9 @@
 				}}><X class="size-4" /></Button
 			>
 		</div>
-		{#if quicksets.length}
+		{#if buttonQuicksets.length}
 			<div class="flex flex-wrap gap-2" aria-label="Reminder quicksets">
-				{#each quicksets as quickset (quickset.id)}<Button
+				{#each buttonQuicksets as quickset (quickset.id)}<Button
 						type="button"
 						variant="outline"
 						onclick={() => apply(quickset)}>{quickset.name}</Button

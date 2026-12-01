@@ -25,6 +25,9 @@
 	let showForm = $state(false);
 	const reminders = $derived(todo.reminders);
 	const quicksets = $derived<Quickset[]>(page.data.quicksets);
+	const buttonQuicksets = $derived(
+		quicksets.filter((item) => item.id !== page.data.defaultQuicksetId),
+	);
 	let editingId = $state<string | null>(null);
 	let date = $state('');
 	let time = $state('');
@@ -206,9 +209,9 @@
 		{:else}
 			<form onsubmit={save}>
 				<fieldset disabled={saving} class="space-y-4">
-					{#if quicksets.length}
+					{#if buttonQuicksets.length}
 						<div class="flex flex-wrap gap-2" aria-label="Reminder quicksets">
-							{#each quicksets as quickset (quickset.id)}<Button
+							{#each buttonQuicksets as quickset (quickset.id)}<Button
 									type="button"
 									variant="outline"
 									onclick={() => apply(quickset)}>{quickset.name}</Button
