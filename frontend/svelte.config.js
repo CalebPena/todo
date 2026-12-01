@@ -10,6 +10,8 @@ const config = {
 	kit: {
 		outDir: process.env.SVELTEKIT_OUT_DIR || '.svelte-kit',
 		adapter: adapter(),
+		serviceWorker: { register: false },
+		version: { pollInterval: 60_000 },
 		env: {
 			dir: '../',
 		},

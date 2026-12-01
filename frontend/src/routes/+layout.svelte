@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { DropdownMenu } from 'bits-ui';
 	import TaskSearch from '$lib/todo/TaskSearch.svelte';
+	import AppUpdates from '$lib/pwa/AppUpdates.svelte';
 	import { HOME_PAGE_PATH } from '$lib/constants';
 	import type { LayoutProps } from './$types';
 	import './global.css';
@@ -11,6 +12,7 @@
 </script>
 
 <Alerts />
+<AppUpdates />
 <header class="border-b bg-muted/40">
 	<nav
 		aria-label="Main navigation"
