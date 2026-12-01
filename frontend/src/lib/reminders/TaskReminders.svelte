@@ -75,6 +75,12 @@
 			error = err instanceof Error ? err.message : 'Could not apply quickset.';
 		}
 	}
+	function start() {
+		reset();
+		const preset = quicksets.find((item) => item.id === page.data.defaultQuicksetId);
+		if (preset) apply(preset);
+		showForm = true;
+	}
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (saving) return;
@@ -196,13 +202,7 @@
 				</section>
 			{:else}<p class="py-6 text-center text-sm text-muted-foreground">No reminders set.</p>{/if}
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-			<Button
-				disabled={saving}
-				onclick={() => {
-					reset();
-					showForm = true;
-				}}><Plus class="size-4" />Add reminder</Button
-			>
+			<Button disabled={saving} onclick={start}><Plus class="size-4" />Add reminder</Button>
 		{:else}
 			<form onsubmit={save}>
 				<fieldset disabled={saving} class="space-y-4">

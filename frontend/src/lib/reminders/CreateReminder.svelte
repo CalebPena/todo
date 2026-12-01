@@ -29,6 +29,8 @@
 			weekdays: [now.getDay()],
 		};
 		error = '';
+		const preset = quicksets.find((item) => item.id === page.data.defaultQuicksetId);
+		if (preset) apply(preset);
 	}
 	function apply(quickset: Quickset) {
 		try {

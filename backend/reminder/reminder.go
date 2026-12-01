@@ -140,8 +140,11 @@ func (r Reminder) Insert(tx *sql.Tx, todoID int) error {
 	return err
 }
 
-func QuicksetRoutes(group *gin.RouterGroup) { routes(group, false) }
-func TaskRoutes(group *gin.RouterGroup)     { routes(group.Group("/:id/reminders"), true) }
+func QuicksetRoutes(group *gin.RouterGroup) {
+	group.PUT("/default", defaultHandler)
+	routes(group, false)
+}
+func TaskRoutes(group *gin.RouterGroup) { routes(group.Group("/:id/reminders"), true) }
 
 func routes(group *gin.RouterGroup, task bool) {
 	group.GET("", handler(task))
@@ -172,7 +175,16 @@ func handler(task bool) gin.HandlerFunc {
 				httpError(c, err)
 				return
 			}
-			c.JSON(200, requests.ResponseWrapper(gin.H{"items": items}))
+			response := gin.H{"items": items}
+			if !task {
+				id, err := DefaultQuicksetID(c.Request.Context(), database.GetDb(c), auth.GetUser(c))
+				if err != nil {
+					httpError(c, err)
+					return
+				}
+				response["defaultQuicksetId"] = id
+			}
+			c.JSON(200, requests.ResponseWrapper(response))
 			return
 		}
 		id := c.Param("reminderId")

@@ -92,7 +92,12 @@ func listHandler(c *gin.Context) {
 		requests.InternalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, requests.ResponseWrapper(gin.H{"todos": todos, "quicksets": quicksets}))
+	defaultID, err := reminder.DefaultQuicksetID(c.Request.Context(), database.GetDb(c), auth.GetUser(c))
+	if err != nil {
+		requests.InternalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, requests.ResponseWrapper(gin.H{"todos": todos, "quicksets": quicksets, "defaultQuicksetId": defaultID}))
 }
 
 func searchHandler(c *gin.Context) {
@@ -152,7 +157,12 @@ func getHandler(c *gin.Context) {
 		requests.InternalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, requests.ResponseWrapper(gin.H{"todo": todo, "quicksets": quicksets}))
+	defaultID, err := reminder.DefaultQuicksetID(c.Request.Context(), database.GetDb(c), auth.GetUser(c))
+	if err != nil {
+		requests.InternalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, requests.ResponseWrapper(gin.H{"todo": todo, "quicksets": quicksets, "defaultQuicksetId": defaultID}))
 }
 
 func pageQuicksets(c *gin.Context) ([]json.RawMessage, error) {

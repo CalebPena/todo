@@ -12,7 +12,11 @@ export async function loadTodoPage(id: number | null, token: string) {
 		const { data } = await requestApi(
 			`${BACKEND_DOMAIN}/todos`,
 			responseSchemaWrapper(
-				z.object({ todos: z.array(todoSchema), quicksets: z.array(quicksetSchema) }),
+				z.object({
+					todos: z.array(todoSchema),
+					quicksets: z.array(quicksetSchema),
+					defaultQuicksetId: z.string().nullable(),
+				}),
 			),
 			'GET',
 			undefined,
@@ -22,11 +26,18 @@ export async function loadTodoPage(id: number | null, token: string) {
 			todo: null,
 			todos: data.response.todos.filter((todo) => todo.parentId === null),
 			quicksets: data.response.quicksets,
+			defaultQuicksetId: data.response.defaultQuicksetId,
 		};
 	}
 	const { data } = await requestApi(
 		`${BACKEND_DOMAIN}/todos/${id}`,
-		responseSchemaWrapper(z.object({ todo: todoSchema, quicksets: z.array(quicksetSchema) })),
+		responseSchemaWrapper(
+			z.object({
+				todo: todoSchema,
+				quicksets: z.array(quicksetSchema),
+				defaultQuicksetId: z.string().nullable(),
+			}),
+		),
 		'GET',
 		undefined,
 		token,
@@ -35,6 +46,7 @@ export async function loadTodoPage(id: number | null, token: string) {
 		todo: data.response.todo,
 		todos: data.response.todo.children,
 		quicksets: data.response.quicksets,
+		defaultQuicksetId: data.response.defaultQuicksetId,
 	};
 }
 

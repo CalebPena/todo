@@ -18,6 +18,12 @@
 	import PushSettings from '$lib/pwa/PushSettings.svelte';
 
 	let quicksets = $state<Quickset[]>([]);
+	let defaultQuicksetId = $state('standard');
+	let savedDefaultId = $state<string | null>(null);
+	const defaultOptions = $derived([
+		{ value: 'standard', label: 'Standard timing (today, one hour ahead)' },
+		...quicksets.map((item) => ({ value: item.id, label: item.name })),
+	]);
 	let draft = $state<Quickset | null>(null);
 	let editing = $state(false);
 	let loading = $state(true);
@@ -42,7 +48,12 @@
 		loading = true;
 		error = '';
 		try {
-			quicksets = (await reminderRequest<{ items: Quickset[] }>('quicksets')).items;
+			const configuration = await reminderRequest<{
+				items: Quickset[];
+				defaultQuicksetId: string | null;
+			}>('quicksets');
+			quicksets = configuration.items;
+			defaultQuicksetId = configuration.defaultQuicksetId ?? 'standard';
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not load quicksets.';
 		} finally {
@@ -93,8 +104,29 @@
 		try {
 			await reminderRequest(`quicksets/${quickset.id}`, 'DELETE');
 			quicksets = quicksets.filter((item) => item.id !== quickset.id);
+			if (defaultQuicksetId === quickset.id) {
+				defaultQuicksetId = 'standard';
+				savedDefaultId = null;
+			}
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not remove quickset.';
+		} finally {
+			saving = false;
+		}
+	}
+	async function saveDefault(event: SubmitEvent) {
+		event.preventDefault();
+		saving = true;
+		error = '';
+		savedDefaultId = null;
+		const selected = defaultQuicksetId;
+		try {
+			await reminderRequest('quicksets/default', 'PUT', {
+				quicksetId: selected === 'standard' ? null : selected,
+			});
+			savedDefaultId = selected;
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Could not save default reminder.';
 		} finally {
 			saving = false;
 		}
@@ -217,5 +249,27 @@
 				No quicksets configured.
 			</p>{/if}
 		<Button disabled={saving} onclick={() => start()}><Plus class="size-4" />Add quickset</Button>
+	{/if}
+	{#if !loading}
+		<form onsubmit={saveDefault} class="space-y-3 border-t pt-6">
+			<div class="space-y-2">
+				<Label for="default-reminder">Default reminder preset</Label><ReminderSelect
+					id="default-reminder"
+					bind:value={defaultQuicksetId}
+					options={defaultOptions}
+				/>
+			</div>
+			<p class="text-xs text-muted-foreground">
+				Applied automatically when you add a reminder, including during task creation. Editing
+				existing reminders does not change them.
+			</p>
+			<Button type="submit" disabled={saving}>Save default</Button>
+			{#if savedDefaultId === defaultQuicksetId}<p
+					role="status"
+					class="text-sm text-muted-foreground"
+				>
+					Default reminder saved.
+				</p>{/if}
+		</form>
 	{/if}
 </div>
