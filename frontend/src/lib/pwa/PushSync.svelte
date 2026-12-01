@@ -8,7 +8,8 @@
 			/* Settings offers an explicit retry if subscription sync fails. */
 		});
 		const update = (event: MessageEvent) => {
-			if (event.data?.type === 'reminder-action') void invalidateAll();
+			if (event.data?.type === 'reminder-action' || event.data?.type === 'reminder-due')
+				void invalidateAll();
 		};
 		if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', update);
 		return () => {

@@ -159,7 +159,7 @@ func (s *Service) Action(c *gin.Context) {
 			err = todo.CompleteFromNotification(tx, auth.User{Id: userID}, taskID)
 		} else {
 			var completed bool
-			err = tx.QueryRowContext(ctx, "SELECT completed FROM todos WHERE id=$1 AND user_id=$2 FOR UPDATE", taskID, userID).Scan(&completed)
+			err = tx.QueryRowContext(ctx, "SELECT completed OR (recurring AND occurrence_done) FROM todos WHERE id=$1 AND user_id=$2 FOR UPDATE", taskID, userID).Scan(&completed)
 			if err == nil && !completed {
 				var minutes int
 				err = tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT snooze_minutes FROM push_preferences WHERE user_id=$1),10)", userID).Scan(&minutes)
@@ -183,9 +183,14 @@ func (s *Service) Action(c *gin.Context) {
 			return
 		}
 	}
+	var recurring bool
+	if err := tx.QueryRowContext(ctx, "SELECT recurring FROM todos WHERE id=$1 AND user_id=$2", taskID, userID).Scan(&recurring); err != nil {
+		requests.InternalError(c, err)
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		requests.InternalError(c, err)
 		return
 	}
-	c.JSON(200, requests.ResponseWrapper(gin.H{"taskId": taskID, "action": input.Action}))
+	c.JSON(200, requests.ResponseWrapper(gin.H{"taskId": taskID, "action": input.Action, "recurring": recurring}))
 }

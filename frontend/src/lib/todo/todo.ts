@@ -1,10 +1,17 @@
 import { z } from 'zod';
+import { reminderSchema } from '$lib/reminders/reminder';
 
 const todoFields = z.object({
 	id: z.number().int().positive(),
 	name: z.string(),
 	description: z.string(),
 	completed: z.boolean(),
+	recurring: z.boolean(),
+	occurrenceDone: z.boolean(),
+	nextOccurrenceAt: z.string().nullable(),
+	hasReminder: z.boolean(),
+	nextReminderAt: z.string().nullable(),
+	reminders: z.array(reminderSchema),
 	favorite: z.boolean(),
 	ranked: z.boolean(),
 	valueRank: z.number().int().positive().nullable(),

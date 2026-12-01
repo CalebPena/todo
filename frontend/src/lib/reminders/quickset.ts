@@ -1,5 +1,6 @@
 import { parseDate } from '@internationalized/date';
-import { localDate, type ReminderDraft } from './reminder';
+import { z } from 'zod';
+import { localDate, reminderSchema, type ReminderDraft } from './reminder';
 
 export const timeUnits = [
 	{ key: 'year', label: 'Year', min: 1, max: 9999 },
@@ -13,6 +14,18 @@ export type Adjustment = { mode: 'keep' | 'offset' | 'set'; value: number };
 export type Quickset = Pick<ReminderDraft, 'id' | 'repeat' | 'interval' | 'unit' | 'weekdays'> & {
 	name: string;
 } & Record<(typeof timeUnits)[number]['key'], Adjustment>;
+
+const adjustmentSchema = z.object({ mode: z.enum(['keep', 'offset', 'set']), value: z.number() });
+export const quicksetSchema: z.ZodType<Quickset> = reminderSchema
+	.pick({ id: true, repeat: true, interval: true, unit: true, weekdays: true })
+	.extend({
+		name: z.string(),
+		year: adjustmentSchema,
+		month: adjustmentSchema,
+		day: adjustmentSchema,
+		hour: adjustmentSchema,
+		minute: adjustmentSchema,
+	});
 
 export function newQuickset(): Quickset {
 	return {

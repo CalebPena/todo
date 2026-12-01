@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 export type RepeatUnit = 'days' | 'weeks' | 'months' | 'years';
 export type ReminderDraft = {
@@ -10,6 +12,17 @@ export type ReminderDraft = {
 	unit: RepeatUnit;
 	weekdays: number[];
 };
+
+export const reminderSchema = z.object({
+	id: z.string(),
+	date: z.string(),
+	time: z.string(),
+	timezone: z.string(),
+	repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom']),
+	interval: z.number(),
+	unit: z.enum(['days', 'weeks', 'months', 'years']),
+	weekdays: z.array(z.number()),
+}) satisfies z.ZodType<ReminderDraft>;
 
 export const weekdays = [
 	{ value: 1, short: 'M', label: 'Monday' },

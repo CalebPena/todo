@@ -3,8 +3,40 @@ import { checkResponse, requestApi } from '$lib/api/helpers';
 import { responseSchemaWrapper } from '$lib/schemas';
 import { z } from 'zod';
 import { todoSchema } from './todo';
+import { quicksetSchema } from '$lib/reminders/quickset';
 
 const todoResponseSchema = responseSchemaWrapper(z.object({ todo: todoSchema }));
+
+export async function loadTodoPage(id: number | null, token: string) {
+	if (id === null) {
+		const { data } = await requestApi(
+			`${BACKEND_DOMAIN}/todos`,
+			responseSchemaWrapper(
+				z.object({ todos: z.array(todoSchema), quicksets: z.array(quicksetSchema) }),
+			),
+			'GET',
+			undefined,
+			token,
+		);
+		return {
+			todo: null,
+			todos: data.response.todos.filter((todo) => todo.parentId === null),
+			quicksets: data.response.quicksets,
+		};
+	}
+	const { data } = await requestApi(
+		`${BACKEND_DOMAIN}/todos/${id}`,
+		responseSchemaWrapper(z.object({ todo: todoSchema, quicksets: z.array(quicksetSchema) })),
+		'GET',
+		undefined,
+		token,
+	);
+	return {
+		todo: data.response.todo,
+		todos: data.response.todo.children,
+		quicksets: data.response.quicksets,
+	};
+}
 
 export async function deleteTodo(id: number, token: string) {
 	const response = await fetch(`${BACKEND_DOMAIN}/todos/${id}`, {

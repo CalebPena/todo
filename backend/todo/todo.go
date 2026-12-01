@@ -2,7 +2,10 @@ package todo
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
+	"time"
 	"todo/auth"
 	"todo/reminder"
 
@@ -14,19 +17,32 @@ var errInvalidRank = errors.New("Rank must be a valid sibling position, and comp
 var errCompletedTodo = errors.New("Reopen the todo before ranking it")
 
 type Todo struct {
-	Id          int    `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Completed   bool   `json:"completed"`
-	Favorite    bool   `json:"favorite"`
-	Ranked      bool   `json:"ranked"`
-	ValueRank   *int   `json:"valueRank"`
-	TimeRank    *int   `json:"timeRank"`
-	ParentId    *int   `json:"parentId"`
-	Children    []Todo `json:"children"`
+	Id               int                 `json:"id"`
+	Name             string              `json:"name"`
+	Description      string              `json:"description"`
+	Completed        bool                `json:"completed"`
+	Recurring        bool                `json:"recurring"`
+	OccurrenceDone   bool                `json:"occurrenceDone"`
+	NextOccurrenceAt *time.Time          `json:"nextOccurrenceAt"`
+	HasReminder      bool                `json:"hasReminder"`
+	NextReminderAt   *time.Time          `json:"nextReminderAt"`
+	Favorite         bool                `json:"favorite"`
+	Ranked           bool                `json:"ranked"`
+	ValueRank        *int                `json:"valueRank"`
+	TimeRank         *int                `json:"timeRank"`
+	ParentId         *int                `json:"parentId"`
+	Children         []Todo              `json:"children"`
+	Reminders        []reminder.Reminder `json:"reminders"`
 }
 
-const todoColumns = "id, name, description, value_rank, time_rank, parent_id, completed, favorite"
+const nextReminderSQL = `(SELECT MIN(next_at) FROM (
+	SELECT r.next_fire_at AS next_at FROM reminders r WHERE r.todo_id=todos.id AND NOT todos.completed
+	UNION ALL
+	SELECT e.due_at AS next_at FROM push_events e WHERE e.todo_id=todos.id AND NOT todos.completed
+	AND e.finished_at IS NULL AND NOT e.action_used AND e.attempts<8 AND e.due_at>NOW()-INTERVAL '1 day'
+	AND NOT (todos.recurring AND todos.occurrence_done AND NOT e.reset_pending)
+) upcoming)`
+const todoColumns = "id, name, description, value_rank, time_rank, parent_id, completed, favorite, recurring, occurrence_done, (SELECT MIN(r.next_fire_at) FROM reminders r WHERE r.todo_id=todos.id AND r.settings->>'repeat'<>'none'), EXISTS(SELECT 1 FROM reminders r WHERE r.todo_id=todos.id), " + nextReminderSQL + ", COALESCE((SELECT jsonb_agg(r.settings ORDER BY r.created_at,r.id) FROM reminders r WHERE r.todo_id=todos.id),'[]'::jsonb)"
 const todoOrder = " ORDER BY value_rank::bigint + time_rank ASC NULLS LAST, id"
 
 type scanner interface {
@@ -35,7 +51,11 @@ type scanner interface {
 
 func scanTodo(row scanner) (Todo, error) {
 	todo := Todo{Children: []Todo{}}
-	err := row.Scan(&todo.Id, &todo.Name, &todo.Description, &todo.ValueRank, &todo.TimeRank, &todo.ParentId, &todo.Completed, &todo.Favorite)
+	var raw json.RawMessage
+	err := row.Scan(&todo.Id, &todo.Name, &todo.Description, &todo.ValueRank, &todo.TimeRank, &todo.ParentId, &todo.Completed, &todo.Favorite, &todo.Recurring, &todo.OccurrenceDone, &todo.NextOccurrenceAt, &todo.HasReminder, &todo.NextReminderAt, &raw)
+	if err == nil {
+		err = json.Unmarshal(raw, &todo.Reminders)
+	}
 	todo.Ranked = todo.ValueRank != nil && todo.TimeRank != nil
 	return todo, err
 }
@@ -67,7 +87,7 @@ type searchTodo struct {
 }
 
 func searchTodos(db *sql.DB, user auth.User, query string, favoritesOnly bool) ([]searchTodo, error) {
-	rows, err := db.Query(`SELECT `+todoColumns+`,
+	rows, err := db.Query(`SELECT `+strings.ReplaceAll(todoColumns, "todos.", "child.")+`,
 		(SELECT parent.name FROM todos parent WHERE parent.id = child.parent_id AND parent.user_id = $1)
 		FROM todos child
 		WHERE user_id = $1 AND (NOT $3 OR favorite)
@@ -85,7 +105,11 @@ func searchTodos(db *sql.DB, user auth.User, query string, favoritesOnly bool) (
 	todos := []searchTodo{}
 	for rows.Next() {
 		task := searchTodo{Todo: Todo{Children: []Todo{}}}
-		if err := rows.Scan(&task.Id, &task.Name, &task.Description, &task.ValueRank, &task.TimeRank, &task.ParentId, &task.Completed, &task.Favorite, &task.ParentName); err != nil {
+		var raw json.RawMessage
+		if err := rows.Scan(&task.Id, &task.Name, &task.Description, &task.ValueRank, &task.TimeRank, &task.ParentId, &task.Completed, &task.Favorite, &task.Recurring, &task.OccurrenceDone, &task.NextOccurrenceAt, &task.HasReminder, &task.NextReminderAt, &raw, &task.ParentName); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &task.Reminders); err != nil {
 			return nil, err
 		}
 		task.Ranked = task.ValueRank != nil && task.TimeRank != nil
@@ -175,6 +199,10 @@ func addTodoWithReminder(db *sql.DB, user auth.User, todo Todo, initial *reminde
 	}
 	if initial != nil {
 		if err := initial.Insert(tx, created.Id); err != nil {
+			return Todo{}, err
+		}
+		created, err = scanTodo(tx.QueryRow("SELECT "+todoColumns+" FROM todos WHERE id=$1 AND user_id=$2", created.Id, user.Id))
+		if err != nil {
 			return Todo{}, err
 		}
 	}
@@ -395,9 +423,10 @@ func CompleteFromNotification(tx *sql.Tx, user auth.User, id int) error {
 }
 
 func completeInTransaction(tx *sql.Tx, user auth.User, id int, completed bool) (Todo, error) {
-	todo, err := scanTodo(tx.QueryRow(`UPDATE todos SET completed = $1,
-		value_rank = CASE WHEN $1 THEN NULL ELSE value_rank END,
-		time_rank = CASE WHEN $1 THEN NULL ELSE time_rank END
+	todo, err := scanTodo(tx.QueryRow(`UPDATE todos SET completed = CASE WHEN recurring THEN FALSE ELSE $1 END,
+		occurrence_done = CASE WHEN recurring THEN $1 ELSE FALSE END,
+		value_rank = CASE WHEN $1 AND NOT recurring THEN NULL ELSE value_rank END,
+		time_rank = CASE WHEN $1 AND NOT recurring THEN NULL ELSE time_rank END
 		WHERE id = $2 AND user_id = $3 RETURNING `+todoColumns, completed, id, user.Id))
 	if err != nil {
 		return Todo{}, err

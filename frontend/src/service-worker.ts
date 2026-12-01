@@ -10,6 +10,7 @@ const immutableAssets = new Set(build.filter((path) => path.includes('/_app/immu
 type ReminderNotification = {
 	title: string;
 	body?: string;
+	recurring?: boolean;
 	taskId: number;
 	eventId: string;
 	token: string;
@@ -35,15 +36,19 @@ worker.addEventListener('push', (event) => {
 				return;
 			const options = {
 				body: payload.body,
-				badge: '/icons/task-badge.png',
+				badge: payload.recurring ? '/icons/repeat-badge.png' : '/icons/task-badge.png',
 				tag: `todo-reminder-${payload.eventId}`,
 				data: payload,
 				actions: [
 					{ action: 'snooze', title: `Snooze ${payload.snoozeMinutes} min` },
-					{ action: 'complete', title: 'Complete' },
+					{ action: 'complete', title: payload.recurring ? 'Check off' : 'Complete' },
 				],
 			};
 			await worker.registration.showNotification(payload.title, options);
+			const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			clients.forEach((client) =>
+				client.postMessage({ type: 'reminder-due', taskId: payload.taskId }),
+			);
 		})(),
 	);
 });

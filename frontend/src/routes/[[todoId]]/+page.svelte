@@ -32,7 +32,10 @@
 </script>
 
 <svelte:head><title>{data.todo?.name ?? 'Todos'}</title></svelte:head>
-{#if data.todo}{#key data.todo.id}<NotificationActions taskId={data.todo.id} />{/key}{/if}
+{#if data.todo}{#key data.todo.id}<NotificationActions
+			taskId={data.todo.id}
+			recurring={data.todo.recurring}
+		/>{/key}{/if}
 
 <Dialog.Root
 	bind:open={creating}
@@ -108,9 +111,13 @@
 										class="cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:opacity-50"
 										>{completing
 											? 'Saving…'
-											: data.todo.completed
-												? 'Reopen'
-												: 'Complete'}</DropdownMenu.Item
+											: data.todo.recurring
+												? data.todo.occurrenceDone
+													? 'Uncheck occurrence'
+													: 'Check off occurrence'
+												: data.todo.completed
+													? 'Reopen'
+													: 'Complete'}</DropdownMenu.Item
 									>
 									<DropdownMenu.Separator class="my-1 h-px bg-border" />
 									<DropdownMenu.Item
@@ -148,7 +155,13 @@
 						}}
 					>
 						<input type="hidden" name="id" value={data.todo.id} />
-						<input type="hidden" name="completed" value={String(!data.todo.completed)} />
+						<input
+							type="hidden"
+							name="completed"
+							value={String(
+								!(data.todo.recurring ? data.todo.occurrenceDone : data.todo.completed),
+							)}
+						/>
 					</form>
 				{/if}
 			</div>

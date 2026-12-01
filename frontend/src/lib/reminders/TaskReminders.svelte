@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { invalidateAll } from '$app/navigation';
 	import { Bell, Pencil, Plus, Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -22,8 +23,8 @@
 	const id = $props.id();
 	let open = $state(false);
 	let showForm = $state(false);
-	let reminders = $state<ReminderDraft[]>([]);
-	let quicksets = $state<Quickset[]>([]);
+	const reminders = $derived(todo.reminders);
+	const quicksets = $derived<Quickset[]>(page.data.quicksets);
 	let editingId = $state<string | null>(null);
 	let date = $state('');
 	let time = $state('');
@@ -34,34 +35,8 @@
 	let unit = $state<RepeatUnit>('days');
 	let selectedDays = $state<number[]>([]);
 	let error = $state('');
-	let loadError = $state('');
-	let loading = $state(true);
 	let saving = $state(false);
-	let loadVersion = 0;
 	const path = $derived(`tasks/${todo.id}`);
-
-	async function load() {
-		const version = ++loadVersion;
-		loading = true;
-		loadError = '';
-		try {
-			const [saved, presets] = await Promise.all([
-				reminderRequest<{ items: ReminderDraft[] }>(path),
-				reminderRequest<{ items: Quickset[] }>('quicksets'),
-			]);
-			if (version !== loadVersion) return;
-			reminders = saved.items;
-			quicksets = presets.items;
-		} catch (err) {
-			if (version === loadVersion)
-				loadError = err instanceof Error ? err.message : 'Could not load reminders.';
-		} finally {
-			if (version === loadVersion) loading = false;
-		}
-	}
-	onMount(() => {
-		void load();
-	});
 
 	function reset() {
 		const now = new Date();
@@ -125,14 +100,12 @@
 			weekdays: [...selectedDays],
 		};
 		try {
-			const { item } = await reminderRequest<{ item: ReminderDraft }>(
+			await reminderRequest<{ item: ReminderDraft }>(
 				`${path}${existingId ? `/${existingId}` : ''}`,
 				existingId ? 'PUT' : 'POST',
 				reminder,
 			);
-			reminders = existingId
-				? reminders.map((old) => (old.id === existingId ? item : old))
-				: [...reminders, item];
+			await invalidateAll();
 			reset();
 			showForm = false;
 		} catch (err) {
@@ -146,7 +119,7 @@
 		error = '';
 		try {
 			await reminderRequest(`${path}/${reminder.id}`, 'DELETE');
-			reminders = reminders.filter((item) => item.id !== reminder.id);
+			await invalidateAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not remove reminder.';
 		} finally {
@@ -161,7 +134,6 @@
 		if (value) {
 			reset();
 			showForm = false;
-			if (!saving) void load();
 		}
 	}}
 >
@@ -195,51 +167,42 @@
 			<Dialog.Description class="break-words">{todo.name}</Dialog.Description>
 		</Dialog.Header>
 		{#if !showForm}
-			{#if loading}
-				<p class="py-6 text-center text-sm text-muted-foreground" role="status">
-					Loading reminders…
-				</p>
-			{:else if loadError}
-				<p role="alert" class="text-sm text-destructive">{loadError}</p>
-				<Button variant="outline" onclick={load}>Try again</Button>
-			{:else}
-				{#if reminders.length}
-					<section aria-label="Reminders" class="space-y-1 border-b pb-4">
-						{#each reminders as reminder (reminder.id)}
-							{@const description = describeReminder(reminder)}
-							<div class="flex items-center gap-2 rounded-md py-2">
-								<Bell class="size-4 shrink-0 text-primary" />
-								<div class="min-w-0 flex-1">
-									<p class="text-sm font-medium">{description.when}</p>
-									<p class="text-xs text-muted-foreground">{description.recurrence}</p>
-								</div>
-								<Button
-									variant="ghost"
-									size="icon"
-									disabled={saving}
-									aria-label={`Edit reminder ${description.when}`}
-									onclick={() => edit(reminder)}><Pencil class="size-4" /></Button
-								>
-								<Button
-									variant="ghost"
-									size="icon"
-									disabled={saving}
-									aria-label={`Remove reminder ${description.when}`}
-									onclick={() => remove(reminder)}><Trash2 class="size-4" /></Button
-								>
+			{#if reminders.length}
+				<section aria-label="Reminders" class="space-y-1 border-b pb-4">
+					{#each reminders as reminder (reminder.id)}
+						{@const description = describeReminder(reminder)}
+						<div class="flex items-center gap-2 rounded-md py-2">
+							<Bell class="size-4 shrink-0 text-primary" />
+							<div class="min-w-0 flex-1">
+								<p class="text-sm font-medium">{description.when}</p>
+								<p class="text-xs text-muted-foreground">{description.recurrence}</p>
 							</div>
-						{/each}
-					</section>
-				{:else}<p class="py-6 text-center text-sm text-muted-foreground">No reminders set.</p>{/if}
-				{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-				<Button
-					disabled={saving}
-					onclick={() => {
-						reset();
-						showForm = true;
-					}}><Plus class="size-4" />Add reminder</Button
-				>
-			{/if}
+							<Button
+								variant="ghost"
+								size="icon"
+								disabled={saving}
+								aria-label={`Edit reminder ${description.when}`}
+								onclick={() => edit(reminder)}><Pencil class="size-4" /></Button
+							>
+							<Button
+								variant="ghost"
+								size="icon"
+								disabled={saving}
+								aria-label={`Remove reminder ${description.when}`}
+								onclick={() => remove(reminder)}><Trash2 class="size-4" /></Button
+							>
+						</div>
+					{/each}
+				</section>
+			{:else}<p class="py-6 text-center text-sm text-muted-foreground">No reminders set.</p>{/if}
+			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+			<Button
+				disabled={saving}
+				onclick={() => {
+					reset();
+					showForm = true;
+				}}><Plus class="size-4" />Add reminder</Button
+			>
 		{:else}
 			<form onsubmit={save}>
 				<fieldset disabled={saving} class="space-y-4">

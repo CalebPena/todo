@@ -10,6 +10,7 @@
 	import CompleteButton from './CompleteButton.svelte';
 	import TodoDescription from './TodoDescription.svelte';
 	import RankingGraph from './RankingGraph.svelte';
+	import ReminderBadge from './ReminderBadge.svelte';
 
 	let {
 		todo,
@@ -42,6 +43,7 @@
 		todos.toSorted(
 			(a, b) =>
 				Number(a.completed) - Number(b.completed) ||
+				Number(a.recurring && a.occurrenceDone) - Number(b.recurring && b.occurrenceDone) ||
 				Number(a.ranked) - Number(b.ranked) ||
 				Number(b.id === selectedId) - Number(a.id === selectedId) ||
 				rankScore(a) - rankScore(b) ||
@@ -64,6 +66,7 @@
 {#if todo}
 	<TodoDescription descrption={todo.description} />
 	{#if todo.completed}<Badge variant="secondary" class="mt-2">Completed</Badge>{/if}
+	{#if todo.hasReminder}<ReminderBadge {todo} class="mt-2" />{/if}
 {/if}
 
 {@render forms()}
@@ -114,7 +117,7 @@
 				<Card.Root
 					class={[
 						'gap-3 rounded-lg py-0 transition-[opacity,background-color] duration-500 motion-reduce:transition-none',
-						child.completed && 'bg-muted opacity-60',
+						(child.completed || (child.recurring && child.occurrenceDone)) && 'bg-muted opacity-60',
 						child.id === selectedId &&
 							'border-purple-500 ring-1 ring-purple-500 dark:border-purple-400 dark:ring-purple-400',
 					]}
@@ -131,11 +134,15 @@
 							<div class="mb-2 flex min-w-0 flex-wrap items-center gap-2">
 								<span
 									class={[
-										'min-w-0 max-w-full text-xl font-semibold text-primary [overflow-wrap:anywhere]',
+										'min-w-0 max-w-full text-xl font-semibold [overflow-wrap:anywhere]',
+										child.recurring && child.occurrenceDone
+											? 'text-muted-foreground'
+											: 'text-primary',
 										child.completed && 'line-through',
 									]}>{child.name}</span
 								>
 								{#if child.completed}<Badge variant="secondary">Completed</Badge>{/if}
+								{#if child.hasReminder}<ReminderBadge todo={child} />{/if}
 							</div>
 							<TodoDescription descrption={child.description} lineClamp={2} />
 						</a>

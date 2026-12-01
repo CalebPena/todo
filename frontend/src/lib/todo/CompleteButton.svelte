@@ -2,10 +2,15 @@
 	import { enhance } from '$app/forms';
 	import { Button } from '$lib/components/ui/button';
 	import Check from '$lib/icons/Check.svelte';
+	import { Repeat2 } from '@lucide/svelte';
 	import type { Todo } from './todo';
 
 	let { todo, iconOnly = false }: { todo: Todo; iconOnly?: boolean } = $props();
 	let pending = $state(false);
+	let checked = $derived(todo.recurring ? todo.occurrenceDone : todo.completed);
+	let actionLabel = $derived(
+		todo.recurring ? (checked ? 'Uncheck' : 'Check off') : checked ? 'Reopen' : 'Complete',
+	);
 </script>
 
 <form
@@ -24,31 +29,34 @@
 	}}
 >
 	<input type="hidden" name="id" value={todo.id} />
-	<input type="hidden" name="completed" value={String(!todo.completed)} />
+	<input type="hidden" name="completed" value={String(!checked)} />
 	<Button
 		type="submit"
 		disabled={pending}
-		variant={iconOnly ? 'ghost' : todo.completed ? 'secondary' : 'outline'}
+		variant={iconOnly ? 'ghost' : checked ? 'secondary' : 'outline'}
 		size={iconOnly ? 'icon' : 'default'}
 		class={iconOnly ? 'h-auto w-full rounded-none' : 'flex-1'}
 		role={iconOnly ? 'checkbox' : undefined}
-		aria-checked={iconOnly ? todo.completed : undefined}
-		aria-pressed={iconOnly ? undefined : todo.completed}
+		aria-checked={iconOnly ? checked : undefined}
+		aria-pressed={iconOnly ? undefined : checked}
 		aria-busy={pending}
-		aria-label={`${todo.completed ? 'Reopen' : 'Complete'} ${todo.name}`}
-		title={todo.completed ? 'Reopen todo' : 'Complete todo'}
+		aria-label={`${actionLabel} ${todo.name}`}
+		title={todo.recurring
+			? `${actionLabel} this occurrence; repeats on schedule`
+			: `${actionLabel} todo`}
 	>
 		{#if iconOnly}
 			<span
 				aria-hidden="true"
 				class={[
 					'flex size-5 items-center justify-center rounded-sm border transition-colors',
-					todo.completed
+					checked
 						? 'border-primary bg-primary text-primary-foreground'
 						: 'border-muted-foreground bg-background',
 				]}
 			>
-				{#if todo.completed}
+				{#if todo.recurring}<Repeat2 class="size-3.5" />
+				{:else if todo.completed}
 					<svg
 						viewBox="0 0 24 24"
 						fill="none"
@@ -62,9 +70,9 @@
 					</svg>
 				{/if}
 			</span>
-		{:else if todo.completed}<span aria-hidden="true">↶</span>{:else}<Check
-				--fill="currentColor"
-			/>{/if}
-		{#if !iconOnly}<span>{pending ? 'Saving…' : todo.completed ? 'Reopen' : 'Complete'}</span>{/if}
+		{:else if todo.recurring}<Repeat2 class="size-4" />{:else if todo.completed}<span
+				aria-hidden="true">↶</span
+			>{:else}<Check --fill="currentColor" />{/if}
+		{#if !iconOnly}<span>{pending ? 'Saving…' : actionLabel}</span>{/if}
 	</Button>
 </form>

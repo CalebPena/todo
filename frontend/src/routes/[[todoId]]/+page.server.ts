@@ -4,7 +4,7 @@ import { validateApiInput } from '$lib/schemas';
 import {
 	deleteTodo,
 	getTodo,
-	listTodos,
+	loadTodoPage,
 	saveTodo,
 	setCompleted,
 	setFavorite,
@@ -39,12 +39,7 @@ export const load: PageServerLoad = async ({ cookies, params, url }) => {
 	const token = requireToken(cookies, url);
 	const id = routeId(params.todoId);
 	try {
-		if (id === null) {
-			const todos = await listTodos(token);
-			return { todo: null, todos: todos.filter((todo) => todo.parentId === null) };
-		}
-		const todo = await getTodo(id, token);
-		return { todo, todos: todo.children };
+		return { ...(await loadTodoPage(id, token)), loadedAt: new Date().toISOString() };
 	} catch (err) {
 		if (isHttpError(err) && (err.status === 401 || err.status === 403)) {
 			cookies.delete(TOKEN_COOKIE_NAME, { path: '/' });

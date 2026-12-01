@@ -10,8 +10,13 @@
 	import { HOME_PAGE_PATH } from '$lib/constants';
 	import type { LayoutProps } from './$types';
 	import './global.css';
+	import { onMount } from 'svelte';
 
 	let { children, data }: LayoutProps = $props();
+	onMount(() => {
+		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		document.cookie = `display_timezone=${encodeURIComponent(timezone)}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+	});
 </script>
 
 <Alerts />

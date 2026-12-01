@@ -98,7 +98,7 @@ func (s *Service) schedule(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO push_events (id,user_id,todo_id,reminder_id,due_at,action_token) VALUES ($1,$2,$3,$4,$5,$6)", id, item.userID, item.taskID, item.id, now, token); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO push_events (id,user_id,todo_id,reminder_id,due_at,action_token,reset_pending) VALUES ($1,$2,$3,$4,$5,$6,$7)", id, item.userID, item.taskID, item.id, now, token, r.Repeat != "none"); err != nil {
 				return err
 			}
 			next, err = reminder.NextFire(r, now)
@@ -122,6 +122,7 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	err := s.db.QueryRowContext(ctx, `UPDATE push_events SET lease_until=NOW()+INTERVAL '10 minutes',attempts=attempts+1
 		WHERE id=(SELECT e.id FROM push_events e JOIN todos t ON t.id=e.todo_id
 		WHERE e.finished_at IS NULL AND NOT e.action_used AND NOT t.completed AND e.due_at<=NOW() AND e.retry_at<=NOW()
+		AND NOT (t.recurring AND t.occurrence_done AND NOT e.reset_pending)
 		AND e.due_at>NOW()-INTERVAL '1 day' AND e.attempts<8 AND (e.lease_until IS NULL OR e.lease_until<NOW())
 		ORDER BY e.due_at LIMIT 1 FOR UPDATE OF e SKIP LOCKED)
 		RETURNING id,action_token,todo_id,user_id,attempts`).Scan(&id, &token, &taskID, &userID, &attempts)
@@ -131,11 +132,39 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var parentName sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT t.name,p.name FROM todos t
-		LEFT JOIN todos p ON p.id=t.parent_id AND p.user_id=t.user_id
-		WHERE t.id=$1 AND t.user_id=$2 AND NOT t.completed`, taskID, userID).Scan(&name, &parentName); err != nil {
+	// Reset a new recurring occurrence only once, before delivery (including when no devices are subscribed).
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return true, err
+	}
+	defer tx.Rollback()
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&userID); err != nil {
+		return true, err
+	}
+	var reset bool
+	if err := tx.QueryRowContext(ctx, "SELECT reset_pending FROM push_events WHERE id=$1 FOR UPDATE", id).Scan(&reset); err != nil {
+		return true, err
+	}
+	if reset {
+		if _, err := tx.ExecContext(ctx, "UPDATE todos SET occurrence_done=FALSE WHERE id=$1 AND recurring", taskID); err != nil {
+			return true, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE push_events SET reset_pending=FALSE WHERE id=$1", id); err != nil {
+			return true, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return true, err
+	}
+	var recurring, occurrenceDone bool
+	var parentName sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT t.name,p.name,t.recurring,t.occurrence_done FROM todos t
+		LEFT JOIN todos p ON p.id=t.parent_id AND p.user_id=t.user_id
+		WHERE t.id=$1 AND t.user_id=$2 AND NOT t.completed`, taskID, userID).Scan(&name, &parentName, &recurring, &occurrenceDone); err != nil {
+		return true, err
+	}
+	if recurring && occurrenceDone {
+		return true, nil
 	}
 	minutes, err := s.snoozeMinutes(ctx, userID)
 	if err != nil {
@@ -165,7 +194,7 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	}
 	// Keep the encrypted payload below Web Push's record-size limit, even for multibyte titles.
 	name = string([]rune(name)[:min(len([]rune(name)), 255)])
-	payload := map[string]any{"title": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes}
+	payload := map[string]any{"title": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes, "recurring": recurring}
 	if parentName.Valid {
 		payload["body"] = parentName.String
 	}

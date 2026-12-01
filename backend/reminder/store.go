@@ -18,13 +18,14 @@ var ErrConflict = errors.New("This ID already exists")
 type Store struct {
 	db     *sql.DB
 	owner  int
+	userID int
 	table  string
 	column string
 	task   bool
 }
 
 func Open(ctx context.Context, db *sql.DB, user auth.User, taskID *int) (*Store, error) {
-	s := &Store{db: db, owner: user.Id, table: "reminder_quicksets", column: "user_id"}
+	s := &Store{db: db, owner: user.Id, userID: user.Id, table: "reminder_quicksets", column: "user_id"}
 	if taskID == nil {
 		return s, nil
 	}
@@ -86,6 +87,12 @@ func (s *Store) Save(ctx context.Context, raw json.RawMessage, id string, create
 		return err
 	}
 	defer tx.Rollback()
+	if s.task {
+		var userID int
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", s.userID).Scan(&userID); err != nil {
+			return err
+		}
+	}
 	var next *time.Time
 	if s.task {
 		var r Reminder
@@ -135,7 +142,18 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if !uuid.MatchString(id) {
 		return ValidationError("Invalid ID")
 	}
-	result, err := s.db.ExecContext(ctx, "DELETE FROM "+s.table+" WHERE "+s.column+"=$1 AND id=$2", s.owner, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if s.task {
+		var userID int
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", s.userID).Scan(&userID); err != nil {
+			return err
+		}
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM "+s.table+" WHERE "+s.column+"=$1 AND id=$2", s.owner, id)
 	if err != nil {
 		return err
 	}
@@ -146,5 +164,5 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if n == 0 {
 		return sql.ErrNoRows
 	}
-	return nil
+	return tx.Commit()
 }

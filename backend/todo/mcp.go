@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 	"todo/auth"
 	"todo/database"
 	"todo/reminder"
@@ -23,15 +24,20 @@ type taskIDInput struct {
 }
 
 type mcpTaskSummary struct {
-	ID          int    `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Completed   bool   `json:"completed"`
-	Favorite    bool   `json:"favorite"`
-	Ranked      bool   `json:"ranked"`
-	ValueRank   *int   `json:"valueRank"`
-	TimeRank    *int   `json:"timeRank"`
-	ParentID    *int   `json:"parentId"`
+	ID               int        `json:"id"`
+	Name             string     `json:"name"`
+	Description      string     `json:"description"`
+	Completed        bool       `json:"completed"`
+	Recurring        bool       `json:"recurring"`
+	OccurrenceDone   bool       `json:"occurrenceDone"`
+	NextOccurrenceAt *time.Time `json:"nextOccurrenceAt"`
+	HasReminder      bool       `json:"hasReminder"`
+	NextReminderAt   *time.Time `json:"nextReminderAt"`
+	Favorite         bool       `json:"favorite"`
+	Ranked           bool       `json:"ranked"`
+	ValueRank        *int       `json:"valueRank"`
+	TimeRank         *int       `json:"timeRank"`
+	ParentID         *int       `json:"parentId"`
 }
 type mcpTask struct {
 	mcpTaskSummary
@@ -45,7 +51,7 @@ type tasksOutput struct {
 }
 
 func summarizeMCPTask(task Todo) mcpTaskSummary {
-	return mcpTaskSummary{task.Id, task.Name, task.Description, task.Completed, task.Favorite, task.Ranked, task.ValueRank, task.TimeRank, task.ParentId}
+	return mcpTaskSummary{ID: task.Id, Name: task.Name, Description: task.Description, Completed: task.Completed, Recurring: task.Recurring, OccurrenceDone: task.OccurrenceDone, NextOccurrenceAt: task.NextOccurrenceAt, HasReminder: task.HasReminder, NextReminderAt: task.NextReminderAt, Favorite: task.Favorite, Ranked: task.Ranked, ValueRank: task.ValueRank, TimeRank: task.TimeRank, ParentID: task.ParentId}
 }
 
 type listTasksInput struct {
@@ -130,7 +136,7 @@ func MCPHandler(c *gin.Context) {
 
 func taskMCPServer(db *sql.DB, user auth.User) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "Todo", Version: "1.0.0"}, &mcp.ServerOptions{
-		Instructions: "Manage only the authenticated user's tasks, reminders, and quicksets. Ranks are relative to active ranked siblings: value 1 is most valuable; time 1 is quickest. Mix sorts by the sum of both ranks. Completing clears ranks. Use get_task/list_tasks to inspect siblings before rank_task. Ask before deleting tasks, reminders, or quicksets. Reminders schedule push delivery to devices where the user enabled notifications. Use the user's timezone; ask if unknown. Quicksets are reusable settings, not reminders. Use list_reminders to inspect a task's schedules.",
+		Instructions: "Manage only the authenticated user's tasks, reminders, and quicksets. Ranks are relative to active ranked siblings: value 1 is most valuable; time 1 is quickest. Mix sorts by the sum of both ranks. Completing nonrecurring tasks clears ranks. Recurring tasks instead check off the current occurrence (occurrenceDone) without completing the task or clearing ranks, and reset when their recurring schedule fires. Use get_task/list_tasks to inspect siblings before rank_task. Ask before deleting tasks, reminders, or quicksets. Reminders schedule push delivery to devices where the user enabled notifications. Use the user's timezone; ask if unknown. Quicksets are reusable settings, not reminders. Use list_reminders to inspect a task's schedules.",
 	})
 	reminder.RegisterMCP(server, db, user)
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
@@ -235,7 +241,7 @@ func taskMCPServer(db *sql.DB, user auth.User) *mcp.Server {
 		}
 		return mcpTaskResult(editTodo(db, user, input.ID, data))
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "set_task_completed", Description: "Complete or reopen a task. Completing clears both ranks; reopening does not restore previous rankings."}, func(_ context.Context, _ *mcp.CallToolRequest, input completeTaskInput) (*mcp.CallToolResult, taskOutput, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "set_task_completed", Description: "For recurring tasks, completed=true checks off the current occurrence and false unchecks it; ranks and ranking eligibility are preserved, and the next recurring trigger resets occurrenceDone. For other tasks, complete or reopen permanently; completing clears both ranks and reopening does not restore them."}, func(_ context.Context, _ *mcp.CallToolRequest, input completeTaskInput) (*mcp.CallToolResult, taskOutput, error) {
 		if !validMCPID(input.ID) {
 			return nil, taskOutput{}, errors.New("Invalid task_id")
 		}
