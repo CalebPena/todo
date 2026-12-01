@@ -39,7 +39,7 @@ const nextReminderSQL = `(SELECT MIN(next_at) FROM (
 	SELECT r.next_fire_at AS next_at FROM reminders r WHERE r.todo_id=todos.id AND NOT todos.completed
 	UNION ALL
 	SELECT e.due_at AS next_at FROM push_events e WHERE e.todo_id=todos.id AND NOT todos.completed
-	AND e.finished_at IS NULL AND NOT e.action_used AND e.attempts<8 AND e.due_at>NOW()-INTERVAL '1 day'
+	AND NOT e.action_used
 	AND NOT (todos.recurring AND todos.occurrence_done AND NOT e.reset_pending)
 ) upcoming)`
 const todoColumns = "id, name, description, value_rank, time_rank, parent_id, completed, favorite, recurring, occurrence_done, (SELECT MIN(r.next_fire_at) FROM reminders r WHERE r.todo_id=todos.id AND r.settings->>'repeat'<>'none'), EXISTS(SELECT 1 FROM reminders r WHERE r.todo_id=todos.id), " + nextReminderSQL + ", COALESCE((SELECT jsonb_agg(r.settings ORDER BY r.created_at,r.id) FROM reminders r WHERE r.todo_id=todos.id),'[]'::jsonb)"
@@ -429,6 +429,9 @@ func completeInTransaction(tx *sql.Tx, user auth.User, id int, completed bool) (
 		time_rank = CASE WHEN $1 AND NOT recurring THEN NULL ELSE time_rank END
 		WHERE id = $2 AND user_id = $3 RETURNING `+todoColumns, completed, id, user.Id))
 	if err != nil {
+		return Todo{}, err
+	}
+	if _, err := tx.Exec("UPDATE push_events SET action_used=CASE WHEN $2 THEN TRUE ELSE action_used END,undo_state=NULL,undo_token=NULL,undo_expires_at=NULL WHERE todo_id=$1", id, completed); err != nil {
 		return Todo{}, err
 	}
 	err = compactRanks(tx, user, todo.ParentId)

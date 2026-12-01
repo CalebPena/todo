@@ -11,6 +11,7 @@
 	import type { LayoutProps } from './$types';
 	import './global.css';
 	import { onMount } from 'svelte';
+	import { Bell } from '@lucide/svelte';
 
 	let { children, data }: LayoutProps = $props();
 	onMount(() => {
@@ -32,77 +33,89 @@
 		>
 		{#if data.loggedIn}
 			<TaskSearch />
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="outline"
-							size="icon"
-							class="rounded-full"
-							aria-label="Profile menu"
-						>
-							<svg
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.75"
-								class="size-5"
-								aria-hidden="true"
-								><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg
+			<div class="flex shrink-0 items-center gap-2">
+				<Button
+					href="/notifications"
+					variant="outline"
+					class="gap-1.5 px-2.5"
+					aria-label={`Notifications, ${data.notificationCount} outstanding`}
+					title="Notifications"
+					><Bell class="size-4" /><span class="text-xs font-medium tabular-nums"
+						>{data.notificationCount}</span
+					></Button
+				>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon"
+								class="rounded-full"
+								aria-label="Profile menu"
 							>
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content
-						align="end"
-						sideOffset={6}
-						class="z-50 min-w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-					>
-						<DropdownMenu.Item>
-							{#snippet child({ props })}<a
-									{...props}
-									href="/reminder-quicksets"
-									class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
-									>Reminder settings</a
-								>{/snippet}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item>
-							{#snippet child({ props })}<a
-									{...props}
-									href="/connect-mcp"
-									class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
-									>Connect MCP</a
-								>{/snippet}
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator class="my-1 h-px bg-border" />
-						<form
-							method="POST"
-							action="/login?/logout"
-							use:enhance={async () => {
-								try {
-									await disablePush();
-								} catch {
-									/* Do not block logout when offline. */
-								}
-								return async ({ update }) => {
-									await update();
-								};
-							}}
+								<svg
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.75"
+									class="size-5"
+									aria-hidden="true"
+									><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg
+								>
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							align="end"
+							sideOffset={6}
+							class="z-50 min-w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
 						>
 							<DropdownMenu.Item>
-								{#snippet child({ props })}<button
+								{#snippet child({ props })}<a
 										{...props}
-										type="submit"
-										class="block w-full cursor-default rounded-sm px-3 py-2 text-left text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
-										>Log out</button
+										href="/reminder-quicksets"
+										class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+										>Reminder settings</a
 									>{/snippet}
 							</DropdownMenu.Item>
-						</form>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
-			</DropdownMenu.Root>
+							<DropdownMenu.Item>
+								{#snippet child({ props })}<a
+										{...props}
+										href="/connect-mcp"
+										class="block cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+										>Connect MCP</a
+									>{/snippet}
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator class="my-1 h-px bg-border" />
+							<form
+								method="POST"
+								action="/login?/logout"
+								use:enhance={async () => {
+									try {
+										await disablePush();
+									} catch {
+										/* Do not block logout when offline. */
+									}
+									return async ({ update }) => {
+										await update();
+									};
+								}}
+							>
+								<DropdownMenu.Item>
+									{#snippet child({ props })}<button
+											{...props}
+											type="submit"
+											class="block w-full cursor-default rounded-sm px-3 py-2 text-left text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+											>Log out</button
+										>{/snippet}
+								</DropdownMenu.Item>
+							</form>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			</div>
 		{/if}
 	</nav>
 </header>

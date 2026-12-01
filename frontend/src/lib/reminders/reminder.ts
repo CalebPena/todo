@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseDateTime } from '@internationalized/date';
 
 export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 export type RepeatUnit = 'days' | 'weeks' | 'months' | 'years';
@@ -36,6 +37,13 @@ export const weekdays = [
 
 export function localDate(date: Date) {
 	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function isPastReminder(reminder: ReminderDraft, now: number) {
+	return (
+		reminder.repeat === 'none' &&
+		parseDateTime(`${reminder.date}T${reminder.time}`).toDate(reminder.timezone).getTime() <= now
+	);
 }
 
 export function describeReminder(reminder: ReminderDraft) {

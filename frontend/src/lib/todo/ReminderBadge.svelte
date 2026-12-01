@@ -18,7 +18,7 @@
 	const label = $derived.by(() => {
 		const returning = todo.recurring && todo.occurrenceDone;
 		const timestamp = returning ? todo.nextOccurrenceAt : todo.nextReminderAt;
-		if (!timestamp) return 'No upcoming reminder';
+		if (!timestamp) return '';
 		const next = new Date(timestamp);
 		if (next <= now) return returning ? 'Returning shortly' : 'Reminder due';
 		const prefix = returning ? 'Back' : 'Reminder';
@@ -54,6 +54,6 @@
 	});
 </script>
 
-<Badge variant="secondary" class={className}
-	>{#if todo.recurring}<Repeat2 class="size-3" />{:else}<Bell class="size-3" />{/if}{label}</Badge
->
+{#if label}<Badge variant="secondary" class={className}
+		>{#if todo.recurring}<Repeat2 class="size-3" />{:else}<Bell class="size-3" />{/if}{label}</Badge
+	>{/if}

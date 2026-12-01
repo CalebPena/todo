@@ -5,6 +5,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import { Badge } from '$lib/components/ui/badge';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import type { Todo } from '$lib/todo/todo';
 	import ReminderDatePicker from './ReminderDatePicker.svelte';
@@ -13,6 +14,7 @@
 	import { applyQuickset, type Quickset } from './quickset';
 	import {
 		describeReminder,
+		isPastReminder,
 		localDate,
 		type ReminderDraft,
 		type Repeat,
@@ -22,6 +24,15 @@
 	let { todo }: { todo: Todo } = $props();
 	const id = $props.id();
 	let open = $state(false);
+	let now = $state(0);
+	$effect(() => {
+		if (!open) return;
+		now = Date.now();
+		const timer = window.setInterval(() => {
+			now = Date.now();
+		}, 30_000);
+		return () => window.clearInterval(timer);
+	});
 	let showForm = $state(false);
 	const reminders = $derived(todo.reminders);
 	const quicksets = $derived<Quickset[]>(page.data.quicksets);
@@ -180,10 +191,19 @@
 				<section aria-label="Reminders" class="space-y-1 border-b pb-4">
 					{#each reminders as reminder (reminder.id)}
 						{@const description = describeReminder(reminder)}
-						<div class="flex items-center gap-2 rounded-md py-2">
-							<Bell class="size-4 shrink-0 text-primary" />
+						{@const past = isPastReminder(reminder, now)}
+						<div
+							class={[
+								'flex items-center gap-2 rounded-md py-2',
+								past && 'bg-muted text-muted-foreground opacity-60',
+							]}
+						>
+							<Bell class={['size-4 shrink-0', past ? 'text-muted-foreground' : 'text-primary']} />
 							<div class="min-w-0 flex-1">
-								<p class="text-sm font-medium">{description.when}</p>
+								<div class="flex flex-wrap items-center gap-2">
+									<p class="text-sm font-medium">{description.when}</p>
+									{#if past}<Badge variant="secondary">Past</Badge>{/if}
+								</div>
 								<p class="text-xs text-muted-foreground">{description.recurrence}</p>
 							</div>
 							<Button

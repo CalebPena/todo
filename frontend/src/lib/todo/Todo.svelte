@@ -2,7 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
+	import TaskCard from './TaskCard.svelte';
 	import type { Snippet } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
@@ -115,36 +115,23 @@
 				onpointerenter={() => (hoveredId = child.id)}
 				onpointerleave={() => (hoveredId = null)}
 			>
-				<Card.Root
-					class={[
-						'gap-3 rounded-lg py-0 transition-[opacity,background-color] duration-500 motion-reduce:transition-none',
-						(child.completed || (child.recurring && child.occurrenceDone)) && 'bg-muted opacity-60',
-					]}
+				<TaskCard
+					name={child.name}
+					href={`/${child.id}`}
+					muted={child.completed || (child.recurring && child.occurrenceDone)}
+					completed={child.completed}
 				>
-					<Card.Content class="flex items-stretch px-0">
+					{#snippet actions()}
 						<div class="flex w-12 shrink-0 items-stretch border-r border-border">
 							<CompleteButton todo={child} iconOnly />
 						</div>
-						<a
-							href={`/${child.id}`}
-							aria-label={`View ${child.name}`}
-							class="min-w-0 flex-1 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-						>
-							<div class="mb-2 flex min-w-0 flex-wrap items-center gap-2">
-								<span
-									class={[
-										'min-w-0 max-w-full text-xl font-semibold [overflow-wrap:anywhere]',
-										child.recurring && child.occurrenceDone
-											? 'text-muted-foreground'
-											: 'text-primary',
-										child.completed && 'line-through',
-									]}>{child.name}</span
-								>
-								{#if child.completed}<Badge variant="secondary">Completed</Badge>{/if}
-								{#if child.hasReminder}<ReminderBadge todo={child} />{/if}
-							</div>
-							<TodoDescription descrption={child.description} lineClamp={2} />
-						</a>
+					{/snippet}
+					{#snippet badges()}
+						{#if child.completed}<Badge variant="secondary">Completed</Badge>{/if}
+						{#if child.hasReminder}<ReminderBadge todo={child} />{/if}
+					{/snippet}
+					<TodoDescription descrption={child.description} lineClamp={2} />
+					{#snippet trailing()}
 						{#if !child.completed && !child.ranked}
 							<div class="flex shrink-0 items-center border-l px-3 sm:w-40 sm:justify-center">
 								<Button
@@ -182,8 +169,8 @@
 								</dl>
 							</a>
 						{/if}
-					</Card.Content>
-				</Card.Root>
+					{/snippet}
+				</TaskCard>
 			</li>
 		{/each}
 	</ol>

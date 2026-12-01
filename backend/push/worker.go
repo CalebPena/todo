@@ -110,7 +110,9 @@ func (s *Service) schedule(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM push_events WHERE due_at<NOW()-INTERVAL '7 days'"); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM push_events e WHERE e.action_used AND e.due_at<NOW()-INTERVAL '7 days'
+		AND (e.undo_expires_at IS NULL OR e.undo_expires_at<NOW())
+		AND NOT EXISTS(SELECT 1 FROM push_events active WHERE active.todo_id=e.todo_id AND active.undo_expires_at>NOW())`); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -119,7 +121,7 @@ func (s *Service) schedule(ctx context.Context) error {
 func (s *Service) deliver(ctx context.Context) (bool, error) {
 	var id, token, name string
 	var taskID, userID, attempts int
-	err := s.db.QueryRowContext(ctx, `UPDATE push_events SET lease_until=NOW()+INTERVAL '10 minutes',attempts=attempts+1
+	err := s.db.QueryRowContext(ctx, `UPDATE push_events SET lease_until=NOW()+INTERVAL '10 minutes',attempts=attempts+1,received_at=COALESCE(received_at,NOW())
 		WHERE id=(SELECT e.id FROM push_events e JOIN todos t ON t.id=e.todo_id
 		WHERE e.finished_at IS NULL AND NOT e.action_used AND NOT t.completed AND e.due_at<=NOW() AND e.retry_at<=NOW()
 		AND NOT (t.recurring AND t.occurrence_done AND NOT e.reset_pending)
@@ -146,6 +148,9 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	if reset {
+		if _, err := tx.ExecContext(ctx, "UPDATE push_events SET undo_state=NULL,undo_token=NULL,undo_expires_at=NULL WHERE todo_id=$1", taskID); err != nil {
+			return true, err
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE todos SET occurrence_done=FALSE WHERE id=$1 AND recurring", taskID); err != nil {
 			return true, err
 		}

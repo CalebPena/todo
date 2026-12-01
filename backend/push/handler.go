@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -22,6 +23,10 @@ func (s *Service) Routes(group *gin.RouterGroup) {
 	group.PUT("/settings", s.saveSettings)
 	group.POST("/subscriptions", s.subscribe)
 	group.DELETE("/subscriptions", s.unsubscribe)
+	group.GET("/notifications", s.notifications)
+	group.GET("/notifications/count", s.notificationCount)
+	group.POST("/notifications/:id/actions", s.notificationAction)
+	group.POST("/notifications/:id/undo", s.undoNotification)
 }
 
 func (s *Service) settings(c *gin.Context) {
@@ -120,9 +125,14 @@ func (s *Service) Action(c *gin.Context) {
 		c.JSON(400, requests.ErrorResponseWrapper("Invalid notification action"))
 		return
 	}
+	s.handleAction(c, input.Token, input.Action, nil)
+}
+
+func (s *Service) handleAction(c *gin.Context, token, action string, accountID *int) {
 	ctx := c.Request.Context()
 	var userID int
-	err := s.db.QueryRowContext(ctx, "SELECT user_id FROM push_events WHERE action_token=$1 AND due_at>NOW()-INTERVAL '7 days'", input.Token).Scan(&userID)
+	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM push_events WHERE action_token=$1
+		AND ($2::int IS NULL OR user_id=$2) AND ($2::int IS NOT NULL OR due_at>NOW()-INTERVAL '7 days')`, token, accountID).Scan(&userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(410, requests.ErrorResponseWrapper("This notification has expired"))
 		return
@@ -145,7 +155,8 @@ func (s *Service) Action(c *gin.Context) {
 	var eventID, reminderID string
 	var taskID int
 	var used bool
-	err = tx.QueryRowContext(ctx, "SELECT id,todo_id,reminder_id,action_used FROM push_events WHERE action_token=$1 AND due_at>NOW()-INTERVAL '7 days' FOR UPDATE", input.Token).Scan(&eventID, &taskID, &reminderID, &used)
+	err = tx.QueryRowContext(ctx, `SELECT id,todo_id,reminder_id,action_used FROM push_events WHERE action_token=$1
+		AND user_id=$2 AND ($3 OR due_at>NOW()-INTERVAL '7 days') FOR UPDATE`, token, userID, accountID != nil).Scan(&eventID, &taskID, &reminderID, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(410, requests.ErrorResponseWrapper("This notification has expired"))
 		return
@@ -154,9 +165,32 @@ func (s *Service) Action(c *gin.Context) {
 		requests.InternalError(c, err)
 		return
 	}
-	if !used || input.Action == "complete" {
-		if input.Action == "complete" {
+	var undoToken *string
+	if !used {
+		if action == "complete" {
+			var state completionUndo
+			if accountID != nil {
+				state, err = captureUndo(tx, userID, taskID)
+				if err != nil {
+					requests.InternalError(c, err)
+					return
+				}
+			}
 			err = todo.CompleteFromNotification(tx, auth.User{Id: userID}, taskID)
+			if err == nil && accountID != nil {
+				var id string
+				id, err = reminder.NewID()
+				if err == nil {
+					var raw []byte
+					raw, err = json.Marshal(state)
+					if err == nil {
+						_, err = tx.ExecContext(ctx, "UPDATE push_events SET undo_state=$2,undo_token=$3,undo_expires_at=NOW()+INTERVAL '1 day' WHERE id=$1", eventID, string(raw), id)
+					}
+				}
+				if err == nil {
+					undoToken = &id
+				}
+			}
 		} else {
 			var completed bool
 			err = tx.QueryRowContext(ctx, "SELECT completed OR (recurring AND occurrence_done) FROM todos WHERE id=$1 AND user_id=$2 FOR UPDATE", taskID, userID).Scan(&completed)
@@ -192,5 +226,5 @@ func (s *Service) Action(c *gin.Context) {
 		requests.InternalError(c, err)
 		return
 	}
-	c.JSON(200, requests.ResponseWrapper(gin.H{"taskId": taskID, "action": input.Action, "recurring": recurring}))
+	c.JSON(200, requests.ResponseWrapper(gin.H{"taskId": taskID, "action": action, "recurring": recurring, "undoToken": undoToken}))
 }
