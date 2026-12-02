@@ -17,6 +17,25 @@
 		),
 	);
 	let count = $derived(ranked.length);
+	let frontier = $derived.by(() => {
+		let bestValue = Infinity;
+		return ranked
+			.toSorted((a, b) => a.timeRank! - b.timeRank! || a.valueRank! - b.valueRank!)
+			.filter((todo) => {
+				if (todo.valueRank! >= bestValue) return false;
+				bestValue = todo.valueRank!;
+				return true;
+			});
+	});
+	let frontierIds = $derived(new Set(frontier.map((todo) => todo.id)));
+	let frontierPoints = $derived(
+		frontier
+			.map((todo) => {
+				const position = point(todo);
+				return `${position.x},${position.y}`;
+			})
+			.join(' '),
+	);
 	let preview = $derived(
 		hovered ?? focused ?? ranked.find((todo) => todo.id === hoveredId) ?? null,
 	);
@@ -43,7 +62,9 @@
 		>
 			<desc id={`${id}-description`}
 				>Less time on the left, more time on the right. More valuable tasks are higher. Rose
-				represents value and blue represents time. Select a dot to open its task.</desc
+				represents value and blue represents time. The grey priority frontier connects tasks with no
+				other task that is at least as valuable and at least as quick, and better on at least one
+				measure. Select a dot to open its task.</desc
 			>
 			<rect x="28" y="16" width="290" height="139" fill="#a855f7" fill-opacity="0.07" />
 			<path d="M28 155H608 M318 16V290" class="grid-line" />
@@ -52,12 +73,13 @@
 			<text x="14" y="155" transform="rotate(-90 14 155)" text-anchor="middle" class="axis-label"
 				>Value →</text
 			>
+			{#if frontier.length > 1}<polyline points={frontierPoints} class="frontier" />{/if}
 			{#each ranked as todo (todo.id)}
 				{@const position = point(todo)}
 				<a
 					class:highlighted={todo.id === hoveredId}
 					href={`/${todo.id}`}
-					aria-label={`${todo.name}: value rank ${todo.valueRank}, time rank ${todo.timeRank}`}
+					aria-label={`${todo.name}: value rank ${todo.valueRank}, time rank ${todo.timeRank}${frontierIds.has(todo.id) ? ', on the priority frontier' : ''}`}
 					aria-describedby={preview?.id === todo.id ? `${id}-preview` : undefined}
 					onpointerenter={() => (hovered = todo)}
 					onpointerleave={() => (hovered = null)}
@@ -93,6 +115,15 @@
 {/if}
 
 <style>
+	.frontier {
+		fill: none;
+		stroke: #94a3b8;
+		stroke-opacity: 0.7;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		pointer-events: none;
+	}
 	.preview {
 		width: min(16rem, calc(100% - 16px));
 		transform: translate(-50%, 16px);
