@@ -210,7 +210,11 @@ func (s *Service) handleAction(c *gin.Context, token, action string, accountID *
 			}
 		}
 		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE push_events SET action_used=TRUE WHERE id=$1", eventID)
+			if action == "snooze" && accountID != nil {
+				_, err = tx.ExecContext(ctx, "UPDATE push_events SET action_used=TRUE WHERE todo_id=$1 AND user_id=$2 AND due_at<=NOW() AND NOT action_used", taskID, userID)
+			} else {
+				_, err = tx.ExecContext(ctx, "UPDATE push_events SET action_used=TRUE WHERE id=$1", eventID)
+			}
 		}
 		if err != nil {
 			requests.InternalError(c, err)

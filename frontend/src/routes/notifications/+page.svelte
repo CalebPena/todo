@@ -17,10 +17,10 @@
 	type NotificationRow = Notification & { undoEventId?: string; undoToken?: string };
 	let completed = $state<NotificationRow[]>([]);
 	const notifications = $derived.by(() => {
-		const rows = new Map<string, NotificationRow>(
-			data.notifications.map((item) => [item.id, item]),
+		const rows = new Map<number, NotificationRow>(
+			completed.map((item) => [item.taskId, item]),
 		);
-		completed.forEach((item) => rows.set(item.id, item));
+		data.notifications.forEach((item) => rows.set(item.taskId, item));
 		return [...rows.values()].sort(
 			(a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt) || a.id.localeCompare(b.id),
 		);

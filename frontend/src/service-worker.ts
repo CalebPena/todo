@@ -36,7 +36,7 @@ worker.addEventListener('push', (event) => {
 				return;
 			const options = {
 				body: payload.body,
-				badge: payload.recurring ? '/icons/repeat-badge.png' : '/icons/task-badge.png',
+				badge: '/icons/t-badge.png',
 				tag: `todo-reminder-${payload.eventId}`,
 				data: payload,
 				actions: [

@@ -30,7 +30,7 @@ const inboxQuery = `FROM push_events e JOIN todos t ON t.id=e.todo_id AND t.user
 
 func (s *Service) notificationCount(c *gin.Context) {
 	var count int
-	if err := s.db.QueryRowContext(c.Request.Context(), "SELECT COUNT(*) "+inboxQuery, auth.GetUser(c).Id).Scan(&count); err != nil {
+	if err := s.db.QueryRowContext(c.Request.Context(), "SELECT COUNT(DISTINCT t.id) "+inboxQuery, auth.GetUser(c).Id).Scan(&count); err != nil {
 		requests.InternalError(c, err)
 		return
 	}
@@ -40,8 +40,10 @@ func (s *Service) notificationCount(c *gin.Context) {
 
 func (s *Service) notifications(c *gin.Context) {
 	userID := auth.GetUser(c).Id
-	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT e.id,t.id,t.name,t.description,t.parent_id,p.name,t.recurring,COALESCE(e.received_at,e.due_at)
-		`+inboxQuery+` ORDER BY COALESCE(e.received_at,e.due_at),e.id`, userID)
+	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT id,task_id,name,description,parent_id,parent_name,recurring,received_at FROM (
+		SELECT DISTINCT ON (t.id) e.id,t.id AS task_id,t.name,t.description,t.parent_id,p.name AS parent_name,t.recurring,COALESCE(e.received_at,e.due_at) AS received_at
+		`+inboxQuery+` ORDER BY t.id,COALESCE(e.received_at,e.due_at),e.id
+		) notifications ORDER BY received_at,id`, userID)
 	if err != nil {
 		requests.InternalError(c, err)
 		return

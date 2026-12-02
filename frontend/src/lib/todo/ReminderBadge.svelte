@@ -16,12 +16,11 @@
 		return () => window.clearInterval(timer);
 	});
 	const label = $derived.by(() => {
-		const returning = todo.recurring && todo.occurrenceDone;
-		const timestamp = returning ? todo.nextOccurrenceAt : todo.nextReminderAt;
+		const timestamp = todo.nextReminderAt;
 		if (!timestamp) return '';
 		const next = new Date(timestamp);
-		if (next <= now) return returning ? 'Returning shortly' : 'Reminder due';
-		const prefix = returning ? 'Back' : 'Reminder';
+		if (next <= now) return '';
+		const prefix = 'Reminder';
 		const timeZone = page.data.timezone ?? todo.reminders[0]?.timezone ?? 'UTC';
 		const locale = page.data.locale;
 		const calendar = new Intl.DateTimeFormat('en-US', {

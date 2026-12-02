@@ -36,10 +36,10 @@ type Todo struct {
 }
 
 const nextReminderSQL = `(SELECT MIN(next_at) FROM (
-	SELECT r.next_fire_at AS next_at FROM reminders r WHERE r.todo_id=todos.id AND NOT todos.completed
+	SELECT r.next_fire_at AS next_at FROM reminders r WHERE r.todo_id=todos.id AND NOT todos.completed AND r.next_fire_at>NOW()
 	UNION ALL
 	SELECT e.due_at AS next_at FROM push_events e WHERE e.todo_id=todos.id AND NOT todos.completed
-	AND NOT e.action_used
+	AND NOT e.action_used AND e.due_at>NOW()
 	AND NOT (todos.recurring AND todos.occurrence_done AND NOT e.reset_pending)
 ) upcoming)`
 const todoColumns = "id, name, description, value_rank, time_rank, parent_id, completed, favorite, recurring, occurrence_done, (SELECT MIN(r.next_fire_at) FROM reminders r WHERE r.todo_id=todos.id AND r.settings->>'repeat'<>'none'), EXISTS(SELECT 1 FROM reminders r WHERE r.todo_id=todos.id), " + nextReminderSQL + ", COALESCE((SELECT jsonb_agg(r.settings ORDER BY r.created_at,r.id) FROM reminders r WHERE r.todo_id=todos.id),'[]'::jsonb)"
