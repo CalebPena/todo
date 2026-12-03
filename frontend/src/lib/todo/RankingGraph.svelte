@@ -11,11 +11,12 @@
 		hovered = null;
 		focused = null;
 	});
-	let ranked = $derived(
+	let allRanked = $derived(
 		todos.filter(
 			(todo) => !todo.completed && todo.ranked && todo.valueRank !== null && todo.timeRank !== null,
 		),
 	);
+	let ranked = $derived(allRanked.filter((todo) => !(todo.recurring && todo.occurrenceDone)));
 	let count = $derived(ranked.length);
 	let frontier = $derived.by(() => {
 		let bestValue = Infinity;
@@ -37,12 +38,15 @@
 			.join(' '),
 	);
 	let preview = $derived(
-		hovered ?? focused ?? ranked.find((todo) => todo.id === hoveredId) ?? null,
+		ranked.find((todo) => todo.id === hovered?.id) ??
+			ranked.find((todo) => todo.id === focused?.id) ??
+			ranked.find((todo) => todo.id === hoveredId) ??
+			null,
 	);
 	const fraction = (rank: number, total: number) => (total <= 1 ? 0.5 : (rank - 1) / (total - 1));
 	function point(todo: Todo) {
-		const time = fraction(todo.timeRank!, count);
-		const value = 1 - fraction(todo.valueRank!, count);
+		const time = fraction(todo.timeRank!, allRanked.length);
+		const value = 1 - fraction(todo.valueRank!, allRanked.length);
 		return {
 			x: 40 + time * 560,
 			y: 278 - value * 250,
