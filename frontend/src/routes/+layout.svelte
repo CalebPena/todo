@@ -11,7 +11,7 @@
 	import type { LayoutProps } from './$types';
 	import './global.css';
 	import { onMount } from 'svelte';
-	import { Bell } from '@lucide/svelte';
+	import { Bell, CalendarDays } from '@lucide/svelte';
 
 	let { children, data }: LayoutProps = $props();
 	onMount(() => {
@@ -34,6 +34,13 @@
 		{#if data.loggedIn}
 			<TaskSearch />
 			<div class="flex shrink-0 items-center gap-2">
+				<Button
+					href="/calendar"
+					variant="outline"
+					size="icon"
+					aria-label="Task calendar"
+					title="Calendar"><CalendarDays class="size-4" /></Button
+				>
 				<Button
 					href="/notifications"
 					variant="outline"

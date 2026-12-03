@@ -6,6 +6,7 @@ func Router(group *gin.RouterGroup) {
 	group.GET("", listHandler)
 	group.GET("/search", searchHandler)
 	group.GET("/favorites", favoritesHandler)
+	group.GET("/calendar", calendarHandler)
 	group.POST("", createHandler)
 	group.GET("/:id", getHandler)
 	group.PATCH("/:id", editHandler)
