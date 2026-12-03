@@ -199,10 +199,12 @@ func (s *Service) deliver(ctx context.Context) (bool, error) {
 	}
 	// Keep the encrypted payload below Web Push's record-size limit, even for multibyte titles.
 	name = string([]rune(name)[:min(len([]rune(name)), 255)])
-	payload := map[string]any{"title": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes, "recurring": recurring}
+	title := "Todos"
 	if parentName.Valid {
-		payload["body"] = parentName.String
+		title = parentName.String
 	}
+	title = string([]rune(title)[:min(len([]rune(title)), 255)])
+	payload := map[string]any{"title": title, "body": name, "taskId": taskID, "eventId": id, "token": token, "snoozeMinutes": minutes, "recurring": recurring}
 	message, err := json.Marshal(payload)
 	if err != nil {
 		return true, err
