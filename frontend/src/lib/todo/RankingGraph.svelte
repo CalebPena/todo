@@ -18,6 +18,20 @@
 	);
 	let ranked = $derived(allRanked.filter((todo) => !(todo.recurring && todo.occurrenceDone)));
 	let count = $derived(ranked.length);
+	let timePositions = $derived(
+		new Map(
+			ranked
+				.toSorted((a, b) => a.timeRank! - b.timeRank!)
+				.map((todo, index) => [todo.id, index + 1]),
+		),
+	);
+	let valuePositions = $derived(
+		new Map(
+			ranked
+				.toSorted((a, b) => a.valueRank! - b.valueRank!)
+				.map((todo, index) => [todo.id, index + 1]),
+		),
+	);
 	let frontier = $derived.by(() => {
 		let bestValue = Infinity;
 		return ranked
@@ -45,8 +59,8 @@
 	);
 	const fraction = (rank: number, total: number) => (total <= 1 ? 0.5 : (rank - 1) / (total - 1));
 	function point(todo: Todo) {
-		const time = fraction(todo.timeRank!, allRanked.length);
-		const value = 1 - fraction(todo.valueRank!, allRanked.length);
+		const time = fraction(timePositions.get(todo.id)!, count);
+		const value = 1 - fraction(valuePositions.get(todo.id)!, count);
 		return {
 			x: 40 + time * 560,
 			y: 278 - value * 250,
