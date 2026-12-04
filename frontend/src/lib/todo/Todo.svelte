@@ -12,6 +12,7 @@
 	import TodoDescription from './TodoDescription.svelte';
 	import RankingGraph from './RankingGraph.svelte';
 	import ReminderBadge from './ReminderBadge.svelte';
+	import { activeRankPositions } from './ranking';
 
 	let {
 		todo,
@@ -35,13 +36,12 @@
 		{ value: 'time', label: 'Time' },
 	];
 	function rankScore(task: Todo) {
-		if (!task.ranked || task.timeRank === null || task.valueRank === null) return Infinity;
-		return sortBy === 'time'
-			? task.timeRank
-			: sortBy === 'value'
-				? task.valueRank
-				: task.timeRank + task.valueRank;
+		const time = positions.time.get(task.id);
+		const value = positions.value.get(task.id);
+		if (time === undefined || value === undefined) return Infinity;
+		return sortBy === 'time' ? time : sortBy === 'value' ? value : time + value;
 	}
+	const positions = $derived(activeRankPositions(todos));
 	let sortedTodos = $derived(
 		todos.toSorted(
 			(a, b) =>
@@ -140,7 +140,7 @@
 									aria-label={`Rank ${child.name}`}>Rank task</Button
 								>
 							</div>
-						{:else if child.ranked}
+						{:else if child.ranked && !(child.recurring && child.occurrenceDone)}
 							<a
 								href={`/${child.id}/rank`}
 								aria-label={`Re-rank ${child.name}`}
@@ -154,7 +154,7 @@
 									>
 										<dt class="text-[10px] font-semibold tracking-wider uppercase">Value</dt>
 										<dd class="text-2xl leading-none font-bold tabular-nums">
-											{child.valueRank === null ? '—' : `#${child.valueRank}`}
+											#{positions.value.get(child.id)}
 										</dd>
 									</div>
 									<div
@@ -163,7 +163,7 @@
 									>
 										<dt class="text-[10px] font-semibold tracking-wider uppercase">Time</dt>
 										<dd class="text-2xl leading-none font-bold tabular-nums">
-											{child.timeRank === null ? '—' : `#${child.timeRank}`}
+											#{positions.time.get(child.id)}
 										</dd>
 									</div>
 								</dl>

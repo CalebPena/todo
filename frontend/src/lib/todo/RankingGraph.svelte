@@ -2,6 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import type { Todo } from './todo';
 	import TodoDescription from './TodoDescription.svelte';
+	import { activeRankPositions } from './ranking';
 
 	let { todos, hoveredId = null }: { todos: Todo[]; hoveredId?: number | null } = $props();
 	const id = $props.id();
@@ -18,20 +19,7 @@
 	);
 	let ranked = $derived(allRanked.filter((todo) => !(todo.recurring && todo.occurrenceDone)));
 	let count = $derived(ranked.length);
-	let timePositions = $derived(
-		new Map(
-			ranked
-				.toSorted((a, b) => a.timeRank! - b.timeRank!)
-				.map((todo, index) => [todo.id, index + 1]),
-		),
-	);
-	let valuePositions = $derived(
-		new Map(
-			ranked
-				.toSorted((a, b) => a.valueRank! - b.valueRank!)
-				.map((todo, index) => [todo.id, index + 1]),
-		),
-	);
+	const positions = $derived(activeRankPositions(ranked));
 	let frontier = $derived.by(() => {
 		let bestValue = Infinity;
 		return ranked
@@ -59,8 +47,8 @@
 	);
 	const fraction = (rank: number, total: number) => (total <= 1 ? 0.5 : (rank - 1) / (total - 1));
 	function point(todo: Todo) {
-		const time = fraction(timePositions.get(todo.id)!, count);
-		const value = 1 - fraction(valuePositions.get(todo.id)!, count);
+		const time = fraction(positions.time.get(todo.id)!, count);
+		const value = 1 - fraction(positions.value.get(todo.id)!, count);
 		return {
 			x: 40 + time * 560,
 			y: 278 - value * 250,
@@ -97,7 +85,7 @@
 				<a
 					class:highlighted={todo.id === hoveredId}
 					href={`/${todo.id}`}
-					aria-label={`${todo.name}: value rank ${todo.valueRank}, time rank ${todo.timeRank}${frontierIds.has(todo.id) ? ', on the priority frontier' : ''}`}
+					aria-label={`${todo.name}: value rank ${positions.value.get(todo.id)}, time rank ${positions.time.get(todo.id)}${frontierIds.has(todo.id) ? ', on the priority frontier' : ''}`}
 					aria-describedby={preview?.id === todo.id ? `${id}-preview` : undefined}
 					onpointerenter={() => (hovered = todo)}
 					onpointerleave={() => (hovered = null)}

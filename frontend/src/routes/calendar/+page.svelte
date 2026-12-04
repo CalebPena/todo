@@ -144,7 +144,7 @@
 					></button>
 					<div
 						class={[
-							'grid grid-cols-1 grid-rows-2 gap-0.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:grid-rows-1 sm:gap-1.5',
+							'grid grid-cols-1 grid-rows-[36px_minmax(0,1fr)] gap-0.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:grid-rows-1 sm:gap-1.5',
 							day.reminders > 0 ? 'h-[74px] sm:h-12' : 'h-[98px] sm:h-[76px]',
 						]}
 					>
