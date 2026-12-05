@@ -23,7 +23,7 @@ export const actions: Actions = {
 		cookies.set(TOKEN_COOKIE_NAME, data.response.token, {
 			httpOnly: true,
 			secure: !dev,
-			sameSite: 'strict',
+			sameSite: 'lax',
 			path: '/',
 			maxAge: 60 * 60 * 24 * 30,
 		});
