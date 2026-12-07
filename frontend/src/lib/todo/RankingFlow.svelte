@@ -58,6 +58,22 @@
 	let reloading = $state(false);
 	let reviewCard = $state<HTMLElement>();
 	let reviewForm = $state<HTMLFormElement>();
+	let saveRequested = $state(false);
+	$effect(() => {
+		if (
+			saveRequested &&
+			phase === 'review' &&
+			reviewForm &&
+			!processing &&
+			actions.length === 0 &&
+			!saving &&
+			!reloading &&
+			!restartRequired
+		) {
+			saveRequested = false;
+			reviewForm.requestSubmit();
+		}
+	});
 	let saveDirection: { x: number; y: number } | null = null;
 	let generation = 0;
 	type Checkpoint = { before: RankingState; after: RankingState; clip: RankingClip };
@@ -223,6 +239,7 @@
 	}
 
 	function clearQueue() {
+		saveRequested = false;
 		queueGeneration++;
 		actions = [];
 		processing = false;
@@ -309,7 +326,7 @@
 
 	function handleArrow(event: KeyboardEvent) {
 		if (
-			(event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') ||
+			!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(event.key) ||
 			event.defaultPrevented ||
 			event.altKey ||
 			event.ctrlKey ||
@@ -317,13 +334,22 @@
 			event.shiftKey ||
 			saving ||
 			reloading ||
-			ranking.stage === 'review' ||
+			event.isComposing ||
+			document.querySelector(
+				'[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+			) ||
 			(event.target instanceof Element &&
 				event.target.closest(
 					'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
 				))
 		)
 			return;
+		if (ranking.stage === 'review' || renderState.stage === 'review') {
+			event.preventDefault();
+			if (!event.repeat && !restartRequired) saveRequested = true;
+			return;
+		}
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		event.preventDefault();
 		enqueue({ kind: 'choose', side: event.key === 'ArrowLeft' ? 'left' : 'right' });
 	}
@@ -556,6 +582,7 @@
 					disabled={saving || restartRequired || processing || actions.length > 0}
 					>{saving ? 'Saving…' : 'Save rankings'}</Button
 				>
+				<p class="mt-2 text-center text-xs text-muted-foreground">Enter or an arrow key to save</p>
 			</form>
 		</section>
 	{/if}
