@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { listenForShortcuts } from '$lib/todo/shortcuts';
 	import { enhance } from '$app/forms';
 	import { DropdownMenu } from 'bits-ui';
 	import { alerts } from '$lib/alerts/alerts.svelte';
@@ -16,10 +18,42 @@
 	let { data, form }: PageProps = $props();
 	let creating = $state(false);
 	let editing = $state(false);
+	let remindersOpen = $state(false);
 	let completing = $state(false);
 	let deleting = $state(false);
 	let deletePending = $state(false);
 	let completionForm = $state<HTMLFormElement>();
+	onMount(() =>
+		listenForShortcuts((action) => {
+			switch (action) {
+				case 'create':
+					creating = true;
+					break;
+				case 'reminders':
+					if (data.todo) remindersOpen = true;
+					break;
+				case 'edit':
+					if (data.todo) editing = true;
+					break;
+				case 'complete':
+					if (data.todo && !completing) completionForm?.requestSubmit();
+					break;
+				case 'parent':
+					if (data.todo) void goto(data.todo.parentId === null ? '/' : `/${data.todo.parentId}`);
+					break;
+				case 'rank-all': {
+					const first = data.todos
+						.filter((task) => !task.completed && !task.ranked)
+						.toSorted((a, b) => a.id - b.id)[0];
+					if (first) void goto(`/${first.id}/rank?all=true`);
+					break;
+				}
+				case 'rerank':
+					if (data.todo && !data.todo.completed) void goto(`/${data.todo.id}/rank`);
+					break;
+			}
+		}),
+	);
 
 	$effect(() => {
 		alerts.addAlertFromFormError(form);
@@ -28,6 +62,7 @@
 		creating = false;
 		editing = false;
 		deleting = false;
+		remindersOpen = false;
 	});
 </script>
 
@@ -66,7 +101,7 @@
 				</Dialog.Trigger>
 				{#if data.todo}
 					<FavoriteButton todo={data.todo} />
-					{#key data.todo.id}<TaskReminders todo={data.todo} />{/key}
+					{#key data.todo.id}<TaskReminders todo={data.todo} bind:open={remindersOpen} />{/key}
 					<Dialog.Root
 						bind:open={editing}
 						onOpenChange={(open) => {

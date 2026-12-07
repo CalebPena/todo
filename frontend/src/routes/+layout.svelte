@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { DropdownMenu } from 'bits-ui';
 	import TaskSearch from '$lib/todo/TaskSearch.svelte';
+	import KeyboardShortcuts from '$lib/todo/KeyboardShortcuts.svelte';
 	import AppUpdates from '$lib/pwa/AppUpdates.svelte';
 	import PushSync from '$lib/pwa/PushSync.svelte';
 	import { disablePush } from '$lib/pwa/push';
@@ -34,6 +35,7 @@
 		{#if data.loggedIn}
 			<TaskSearch />
 			<div class="flex shrink-0 items-center gap-2">
+				<KeyboardShortcuts />
 				<Button
 					href="/calendar"
 					variant="outline"

@@ -1,8 +1,19 @@
 <script lang="ts">
 	import { goto, afterNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import type { TodoSearchResult } from './todo';
+	import type { Todo, TodoSearchResult } from './todo';
 	import SearchHighlight from './SearchHighlight.svelte';
+	import { listenForShortcuts } from './shortcuts';
+
+	let {
+		scope = 'global',
+		tasks = [],
+		parentName = null,
+	}: {
+		scope?: 'global' | 'local';
+		tasks?: Todo[];
+		parentName?: string | null;
+	} = $props();
 
 	const id = $props.id();
 	let root: HTMLDivElement;
@@ -23,6 +34,21 @@
 		message = '';
 		loading = visible;
 		if (!visible) return;
+		if (scope === 'local') {
+			const searchText = search.toLocaleLowerCase();
+			const matches = tasks
+				.filter(
+					(task) =>
+						!searchText ||
+						`${task.name}\n${task.description}`.toLocaleLowerCase().includes(searchText),
+				)
+				.slice(0, 20)
+				.map((task) => ({ ...task, parentName }));
+			results = matches;
+			active = matches.length ? 0 : -1;
+			loading = false;
+			return;
+		}
 		const controller = new AbortController();
 		const timer = window.setTimeout(
 			async () => {
@@ -70,12 +96,23 @@
 			if (event.target instanceof Node && !root.contains(event.target)) close();
 		}
 		window.addEventListener('pointerdown', outside);
-		return () => window.removeEventListener('pointerdown', outside);
+		const unsubscribe = listenForShortcuts((action) => {
+			if (action === (scope === 'local' ? 'search-local' : 'search-global')) {
+				open = true;
+				input.focus();
+				input.select();
+			}
+		});
+		return () => {
+			window.removeEventListener('pointerdown', outside);
+			unsubscribe();
+		};
 	});
 	function keydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			close();
+			input.blur();
 			return;
 		}
 		if (event.key === 'Tab') {
@@ -101,7 +138,10 @@
 	}
 </script>
 
-<div bind:this={root} class="relative min-w-0 flex-1 sm:max-w-lg">
+<div
+	bind:this={root}
+	class={['relative min-w-0 flex-1 sm:max-w-lg', scope === 'local' && 'basis-full sm:basis-auto']}
+>
 	<div
 		class="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
 	>
@@ -121,14 +161,15 @@
 			onclick={() => (open = true)}
 			onkeydown={keydown}
 			role="combobox"
-			aria-label="Search your tasks"
+			aria-label={scope === 'local' ? 'Search tasks on this page' : 'Search all your tasks'}
+			aria-keyshortcuts={scope === 'local' ? '/' : 'Shift+/'}
 			aria-autocomplete="list"
 			aria-expanded={open}
 			aria-controls={`${id}-results`}
 			aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
 			autocomplete="off"
 			maxlength={200}
-			placeholder="Search tasks…"
+			placeholder={scope === 'local' ? 'Search this page…' : 'Search all tasks…'}
 			class="min-w-0 flex-1 bg-transparent text-sm outline-none"
 		/>
 		{#if query}<button
@@ -144,17 +185,24 @@
 	</div>
 	{#if open}
 		<div
-			class="results absolute inset-x-0 top-full z-[250] mt-2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+			class={[
+				'results absolute inset-x-0 top-full z-[250] mt-2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg',
+				scope === 'local' && 'local-results',
+			]}
 		>
 			<div
 				class="px-3 pt-3 pb-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
 			>
-				{needle ? 'Your tasks' : 'Favorites'}
+				{scope === 'local' ? 'Tasks on this page' : needle ? 'Your tasks' : 'Favorites'}
 			</div>
 			<div
 				id={`${id}-results`}
 				role="listbox"
-				aria-label={needle ? 'Search results' : 'Favorite tasks'}
+				aria-label={scope === 'local'
+					? 'Tasks on this page'
+					: needle
+						? 'Search results'
+						: 'Favorite tasks'}
 				aria-busy={loading}
 				class="max-h-80 overflow-y-auto p-1"
 			>
@@ -218,9 +266,11 @@
 								? 'Searching…'
 								: 'Loading favorites…'
 							: message ||
-								(needle
-									? 'No matching tasks.'
-									: 'No favorites yet. Favorite a task with its star button.')}
+								(scope === 'local'
+									? 'No matching tasks on this page.'
+									: needle
+										? 'No matching tasks.'
+										: 'No favorites yet. Favorite a task with its star button.')}
 					</p>{/each}
 			</div>
 		</div>
@@ -229,7 +279,7 @@
 
 <style>
 	@media (max-width: 639px) {
-		.results {
+		.results:not(.local-results) {
 			position: fixed;
 			top: 56px;
 			left: 16px;

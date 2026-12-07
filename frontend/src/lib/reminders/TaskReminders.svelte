@@ -21,9 +21,8 @@
 		type RepeatUnit,
 	} from './reminder';
 
-	let { todo }: { todo: Todo } = $props();
+	let { todo, open = $bindable(false) }: { todo: Todo; open?: boolean } = $props();
 	const id = $props.id();
-	let open = $state(false);
 	let now = $state(0);
 	$effect(() => {
 		if (!open) return;
