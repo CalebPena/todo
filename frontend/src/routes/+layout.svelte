@@ -10,6 +10,7 @@
 	import { enhance } from '$app/forms';
 	import { HOME_PAGE_PATH } from '$lib/constants';
 	import type { LayoutProps } from './$types';
+	import { page } from '$app/state';
 	import './global.css';
 	import { onMount } from 'svelte';
 	import { Bell, CalendarDays } from '@lucide/svelte';
@@ -27,13 +28,17 @@
 <header class="border-b bg-muted/40">
 	<nav
 		aria-label="Main navigation"
-		class="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2"
+		class="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:flex-nowrap"
 	>
 		<Button href={HOME_PAGE_PATH} variant="link" class="h-auto p-0 text-xl font-bold tracking-tight"
 			>Todos</Button
 		>
 		{#if data.loggedIn}
-			<TaskSearch />
+			<TaskSearch
+				localAvailable={page.route.id === '/[[todoId]]'}
+				tasks={page.data.todos ?? []}
+				parentName={page.data.todo?.name ?? null}
+			/>
 			<div class="flex shrink-0 items-center gap-2">
 				<KeyboardShortcuts />
 				<Button

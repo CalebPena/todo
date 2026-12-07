@@ -4,16 +4,19 @@
 	import type { Todo, TodoSearchResult } from './todo';
 	import SearchHighlight from './SearchHighlight.svelte';
 	import { listenForShortcuts } from './shortcuts';
+	import { ListFilter, X } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
 
 	let {
-		scope = 'global',
+		localAvailable = false,
 		tasks = [],
 		parentName = null,
 	}: {
-		scope?: 'global' | 'local';
+		localAvailable?: boolean;
 		tasks?: Todo[];
 		parentName?: string | null;
 	} = $props();
+	let scope = $state<'global' | 'local'>('global');
 
 	const id = $props.id();
 	let root: HTMLDivElement;
@@ -90,16 +93,23 @@
 		query = '';
 		close();
 	}
-	afterNavigate(clear);
+	afterNavigate(() => {
+		clear();
+		scope = 'global';
+	});
+	function setScope(value: 'global' | 'local') {
+		scope = value;
+		open = true;
+		input.focus();
+	}
 	onMount(() => {
 		function outside(event: PointerEvent) {
 			if (event.target instanceof Node && !root.contains(event.target)) close();
 		}
 		window.addEventListener('pointerdown', outside);
 		const unsubscribe = listenForShortcuts((action) => {
-			if (action === (scope === 'local' ? 'search-local' : 'search-global')) {
-				open = true;
-				input.focus();
+			if (action === 'search-global' || (action === 'search-local' && localAvailable)) {
+				setScope(action === 'search-local' ? 'local' : 'global');
 				input.select();
 			}
 		});
@@ -109,6 +119,11 @@
 		};
 	});
 	function keydown(event: KeyboardEvent) {
+		if (event.key === 'Backspace' && query === '' && scope === 'local') {
+			event.preventDefault();
+			setScope('global');
+			return;
+		}
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			close();
@@ -140,7 +155,7 @@
 
 <div
 	bind:this={root}
-	class={['relative min-w-0 flex-1 sm:max-w-lg', scope === 'local' && 'basis-full sm:basis-auto']}
+	class="relative order-3 min-w-0 flex-1 basis-full sm:order-none sm:max-w-lg sm:basis-auto"
 >
 	<div
 		class="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
@@ -153,6 +168,25 @@
 			class="size-4 shrink-0 text-muted-foreground"
 			aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg
 		>
+		{#if localAvailable}
+			<Button
+				type="button"
+				variant={scope === 'local' ? 'secondary' : 'ghost'}
+				class={['h-6 shrink-0 gap-1 px-1.5 text-xs', scope === 'local' && 'text-primary']}
+				aria-pressed={scope === 'local'}
+				aria-label={scope === 'local'
+					? 'Remove this-page filter; search all tasks'
+					: 'Filter search to tasks on this page'}
+				title={scope === 'local'
+					? `Searching ${parentName ? `subtasks of ${parentName}` : 'top-level tasks'}. Click to search all tasks.`
+					: 'Search only tasks on this page (/)'}
+				onclick={() => setScope(scope === 'local' ? 'global' : 'local')}
+			>
+				{#if scope === 'local'}<span>This page</span><X class="size-3" />{:else}<ListFilter
+						class="size-3.5"
+					/>{/if}
+			</Button>
+		{/if}
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -169,7 +203,7 @@
 			aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
 			autocomplete="off"
 			maxlength={200}
-			placeholder={scope === 'local' ? 'Search this page…' : 'Search all tasks…'}
+			placeholder={scope === 'local' ? 'Search…' : 'Search all tasks…'}
 			class="min-w-0 flex-1 bg-transparent text-sm outline-none"
 		/>
 		{#if query}<button
@@ -185,10 +219,7 @@
 	</div>
 	{#if open}
 		<div
-			class={[
-				'results absolute inset-x-0 top-full z-[250] mt-2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg',
-				scope === 'local' && 'local-results',
-			]}
+			class="results absolute inset-x-0 top-full z-[250] mt-2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
 		>
 			<div
 				class="px-3 pt-3 pb-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
@@ -276,14 +307,3 @@
 		</div>
 	{/if}
 </div>
-
-<style>
-	@media (max-width: 639px) {
-		.results:not(.local-results) {
-			position: fixed;
-			top: 56px;
-			left: 16px;
-			right: 16px;
-		}
-	}
-</style>

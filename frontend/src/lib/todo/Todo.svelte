@@ -13,7 +13,6 @@
 	import RankingGraph from './RankingGraph.svelte';
 	import ReminderBadge from './ReminderBadge.svelte';
 	import { activeRankPositions } from './ranking';
-	import TaskSearch from './TaskSearch.svelte';
 
 	let {
 		todo,
@@ -78,7 +77,6 @@
 
 <div class="mt-6 mb-4 flex flex-wrap items-center justify-between gap-3">
 	<h2 class="text-xl font-semibold text-primary">{todo ? 'Subtasks:' : 'Tasks:'}</h2>
-	<TaskSearch scope="local" tasks={todos} parentName={todo?.name ?? null} />
 	<div class="flex flex-wrap items-center gap-2">
 		{#if unranked.length > 0}
 			<Button variant="outline" size="sm" href={`/${unranked[0].id}/rank?all=true`}
