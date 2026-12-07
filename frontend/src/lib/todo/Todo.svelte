@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import TaskCard from './TaskCard.svelte';
-	import { getContext, type Snippet } from 'svelte';
+	import { getContext, onMount, type Snippet } from 'svelte';
+	import { listenForShortcuts } from './shortcuts';
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -28,6 +29,38 @@
 	}: { todo: Todo | null; todos: Todo[]; controls: Snippet; forms: Snippet } = $props();
 
 	let hoveredId = $state<number | null>(null);
+	let taskList = $state<HTMLOListElement>();
+	function focusedRow() {
+		const element = document.activeElement;
+		const row =
+			element instanceof Element ? element.closest<HTMLElement>('[data-task-list-item]') : null;
+		return row && taskList?.contains(row) ? row : null;
+	}
+	onMount(() =>
+		listenForShortcuts((action) => {
+			if (action === 'focus-next' || action === 'focus-previous') {
+				const rows = Array.from(
+					taskList?.querySelectorAll<HTMLElement>('[data-task-list-item]') ?? [],
+				);
+				if (!rows.length) return;
+				const current = focusedRow();
+				const index = current ? rows.indexOf(current) : -1;
+				const nextIndex =
+					index < 0
+						? action === 'focus-next'
+							? 0
+							: rows.length - 1
+						: Math.max(0, Math.min(rows.length - 1, index + (action === 'focus-next' ? 1 : -1)));
+				rows[nextIndex].focus({ preventScroll: true });
+				rows[nextIndex].scrollIntoView({ block: 'nearest' });
+			} else if (action === 'complete-focused') {
+				focusedRow()?.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.click();
+			} else if (action === 'open-focused') {
+				const taskId = focusedRow()?.dataset.taskListItem;
+				if (taskId) void goto(`/${taskId}`);
+			}
+		}),
+	);
 	afterNavigate(() => {
 		hoveredId = null;
 	});
@@ -98,9 +131,12 @@
 	</div>
 </div>
 {#if todos.length > 0}
-	<ol class="flex list-none flex-col gap-4 p-0">
+	<ol bind:this={taskList} class="flex list-none flex-col gap-4 p-0">
 		{#each sortedTodos as child (child.id)}
 			<li
+				data-task-list-item={child.id}
+				tabindex="-1"
+				class="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 				animate:flip={{ duration: prefersReducedMotion.current ? 0 : 650, easing: cubicOut }}
 				onpointerenter={() => (hoveredId = child.id)}
 				onpointerleave={() => (hoveredId = null)}

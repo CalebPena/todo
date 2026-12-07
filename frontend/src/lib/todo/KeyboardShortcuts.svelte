@@ -12,7 +12,6 @@
 		if (
 			!page.data.loggedIn ||
 			event.defaultPrevented ||
-			event.repeat ||
 			event.isComposing ||
 			event.ctrlKey ||
 			event.metaKey ||
@@ -35,6 +34,13 @@
 			return;
 		const shortcut = shortcuts.find((item) => item.key === event.key);
 		if (!shortcut || (shortcut.taskPage && page.route.id !== '/[[todoId]]')) return;
+		if (event.repeat && shortcut.action !== 'focus-next' && shortcut.action !== 'focus-previous')
+			return;
+		if (
+			shortcut.action === 'open-focused' &&
+			!(focused instanceof Element && focused.matches('[data-task-list-item]'))
+		)
+			return;
 		event.preventDefault();
 		if (shortcut.action === 'help') open = true;
 		else if (shortcut.action === 'home') void goto('/');
@@ -48,7 +54,7 @@
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
 			<Dialog.Description
-				>Available outside text fields and dialogs. Task actions apply to the task you are viewing.</Dialog.Description
+				>Available outside text fields and dialogs. Use arrows or j/k to focus a task in the list.</Dialog.Description
 			>
 		</Dialog.Header>
 		<dl class="space-y-3">
@@ -58,7 +64,11 @@
 					<dd>
 						<kbd
 							class="inline-flex min-w-7 justify-center rounded border bg-muted px-2 py-1 font-mono text-xs"
-							>{shortcut.key}</kbd
+							>{shortcut.key === 'ArrowDown'
+								? '↓'
+								: shortcut.key === 'ArrowUp'
+									? '↑'
+									: shortcut.key}</kbd
 						>
 					</dd>
 				</div>
