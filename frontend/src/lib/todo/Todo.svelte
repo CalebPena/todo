@@ -3,7 +3,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import TaskCard from './TaskCard.svelte';
-	import type { Snippet } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -12,7 +12,13 @@
 	import TodoDescription from './TodoDescription.svelte';
 	import RankingGraph from './RankingGraph.svelte';
 	import ReminderBadge from './ReminderBadge.svelte';
-	import { activeRankPositions } from './ranking';
+	import {
+		activeRankPositions,
+		sortTasks,
+		rankingSortContext,
+		type RankingSort,
+		type RankingSortState,
+	} from './ranking';
 
 	let {
 		todo,
@@ -28,30 +34,14 @@
 	let unranked = $derived(
 		todos.filter((task) => !task.completed && !task.ranked).toSorted((a, b) => a.id - b.id),
 	);
-	type RankingSort = 'time' | 'value' | 'mix';
-	let sortBy = $state<RankingSort>('mix');
+	const rankingSort = getContext<RankingSortState>(rankingSortContext);
 	const sortOptions: { value: RankingSort; label: string }[] = [
 		{ value: 'mix', label: 'Mix' },
 		{ value: 'value', label: 'Value' },
 		{ value: 'time', label: 'Time' },
 	];
-	function rankScore(task: Todo) {
-		const time = positions.time.get(task.id);
-		const value = positions.value.get(task.id);
-		if (time === undefined || value === undefined) return Infinity;
-		return sortBy === 'time' ? time : sortBy === 'value' ? value : time + value;
-	}
 	const positions = $derived(activeRankPositions(todos));
-	let sortedTodos = $derived(
-		todos.toSorted(
-			(a, b) =>
-				Number(a.completed) - Number(b.completed) ||
-				Number(a.recurring && a.occurrenceDone) - Number(b.recurring && b.occurrenceDone) ||
-				Number(a.ranked) - Number(b.ranked) ||
-				rankScore(a) - rankScore(b) ||
-				0,
-		),
-	);
+	let sortedTodos = $derived(sortTasks(todos, rankingSort.sortBy));
 </script>
 
 <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
@@ -94,13 +84,13 @@
 					size="sm"
 					class={[
 						'h-7 rounded-md px-3 hover:text-foreground',
-						sortBy === option.value
+						rankingSort.sortBy === option.value
 							? 'bg-background text-foreground shadow-sm hover:bg-background dark:bg-input/30 dark:hover:bg-input/30'
 							: 'hover:bg-transparent dark:hover:bg-transparent',
 					]}
-					aria-pressed={sortBy === option.value}
+					aria-pressed={rankingSort.sortBy === option.value}
 					onclick={() => {
-						sortBy = option.value;
+						rankingSort.sortBy = option.value;
 					}}>{option.label}</Button
 				>
 			{/each}

@@ -12,10 +12,14 @@
 	import type { LayoutProps } from './$types';
 	import { page } from '$app/state';
 	import './global.css';
-	import { onMount } from 'svelte';
+	import { onMount, setContext } from 'svelte';
+	import { rankingSortContext, type RankingSortState } from '$lib/todo/ranking';
 	import { Bell, CalendarDays } from '@lucide/svelte';
 
 	let { children, data }: LayoutProps = $props();
+	const rankingSort = $state<RankingSortState>({ sortBy: 'mix' });
+	setContext(rankingSortContext, rankingSort);
+	let shortcutsOpen = $state(false);
 	onMount(() => {
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		document.cookie = `display_timezone=${encodeURIComponent(timezone)}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
@@ -25,6 +29,7 @@
 <Alerts />
 <AppUpdates />
 {#if data.loggedIn}<PushSync />{/if}
+{#if data.loggedIn}<KeyboardShortcuts bind:open={shortcutsOpen} />{/if}
 <header class="border-b bg-muted/40">
 	<nav
 		aria-label="Main navigation"
@@ -40,7 +45,6 @@
 				parentName={page.data.todo?.name ?? null}
 			/>
 			<div class="flex shrink-0 items-center gap-2">
-				<KeyboardShortcuts />
 				<Button
 					href="/calendar"
 					variant="outline"
@@ -102,6 +106,11 @@
 										>Connect MCP</a
 									>{/snippet}
 							</DropdownMenu.Item>
+							<DropdownMenu.Item
+								onclick={() => (shortcutsOpen = true)}
+								class="cursor-default rounded-sm px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+								>Keyboard shortcuts</DropdownMenu.Item
+							>
 							<DropdownMenu.Separator class="my-1 h-px bg-border" />
 							<form
 								method="POST"

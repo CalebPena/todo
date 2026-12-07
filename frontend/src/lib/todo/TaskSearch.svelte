@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, afterNavigate } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { getContext, onMount } from 'svelte';
+	import { sortTasks, rankingSortContext, type RankingSortState } from './ranking';
 	import type { Todo, TodoSearchResult } from './todo';
 	import SearchHighlight from './SearchHighlight.svelte';
 	import { listenForShortcuts } from './shortcuts';
@@ -17,6 +18,7 @@
 		parentName?: string | null;
 	} = $props();
 	let scope = $state<'global' | 'local'>('global');
+	const rankingSort = getContext<RankingSortState>(rankingSortContext);
 
 	const id = $props.id();
 	let root: HTMLDivElement;
@@ -39,7 +41,7 @@
 		if (!visible) return;
 		if (scope === 'local') {
 			const searchText = search.toLocaleLowerCase();
-			const matches = tasks
+			const matches = sortTasks(tasks, rankingSort.sortBy)
 				.filter(
 					(task) =>
 						!searchText ||

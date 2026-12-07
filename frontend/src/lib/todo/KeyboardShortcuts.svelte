@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { goto, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Keyboard } from '@lucide/svelte';
 	import { dispatchShortcut, shortcuts } from './shortcuts';
 
-	let open = $state(false);
+	let { open = $bindable(false) }: { open?: boolean } = $props();
 	afterNavigate(() => {
 		open = false;
 	});
@@ -46,17 +44,6 @@
 
 <svelte:window onkeydown={keydown} />
 <Dialog.Root bind:open>
-	<Dialog.Trigger>
-		{#snippet child({ props })}<Button
-				{...props}
-				variant="ghost"
-				size="icon"
-				class="hidden sm:inline-flex"
-				aria-label="Keyboard shortcuts"
-				aria-keyshortcuts="h"
-				title="Keyboard shortcuts (h)"><Keyboard class="size-4" /></Button
-			>{/snippet}
-	</Dialog.Trigger>
 	<Dialog.Content class="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
