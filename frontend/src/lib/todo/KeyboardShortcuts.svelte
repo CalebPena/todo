@@ -74,6 +74,10 @@
 				</div>
 			{/each}
 			<div class="flex items-center justify-between gap-4">
+				<dt class="text-sm">Undo last choice while ranking</dt>
+				<dd><kbd class="rounded border bg-muted px-2 py-1 font-mono text-xs">u</kbd></dd>
+			</div>
+			<div class="flex items-center justify-between gap-4">
 				<dt class="text-sm">Close search or dialog</dt>
 				<dd><kbd class="rounded border bg-muted px-2 py-1 font-mono text-xs">Esc</kbd></dd>
 			</div>

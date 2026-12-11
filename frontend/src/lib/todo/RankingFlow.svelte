@@ -326,7 +326,7 @@
 
 	function handleArrow(event: KeyboardEvent) {
 		if (
-			!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(event.key) ||
+			!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'u'].includes(event.key) ||
 			event.defaultPrevented ||
 			event.altKey ||
 			event.ctrlKey ||
@@ -344,6 +344,12 @@
 				))
 		)
 			return;
+		if (event.key === 'u') {
+			event.preventDefault();
+			saveRequested = false;
+			if (!event.repeat) enqueue({ kind: 'undo' });
+			return;
+		}
 		if (ranking.stage === 'review' || renderState.stage === 'review') {
 			event.preventDefault();
 			if (!event.repeat && !restartRequired) saveRequested = true;
@@ -428,6 +434,8 @@
 			disabled={(history.length === 0 && !processing && actions.length === 0) ||
 				saving ||
 				reloading}
+			aria-keyshortcuts="u"
+			title="Undo (u)"
 			onclick={() => enqueue({ kind: 'undo' })}>Undo</Button
 		>
 	</div>
